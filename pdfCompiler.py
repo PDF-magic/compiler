@@ -391,6 +391,8 @@ def _delete_generated_asset(path: Path) -> None:
 
 
 class PdfRenderer:
+    footnote_marker_size = 60.0
+    footnote_marker_rise = 35.0
     horizontal_rule_re = re.compile(r"(?:\*[ \t]*){3,}|(?:-[ \t]*){3,}|(?:_[ \t]*){3,}")
     url_re = re.compile(r"\[([^\]]+)\]\(([^)]+)\)")
     bare_url_re = re.compile(r"https?://[^\s<]+")
@@ -1185,7 +1187,11 @@ class PdfRenderer:
         text = re.sub(r"(?<![\w/])_([^_\n]+)_(?![\w/])", r"<i>\1</i>", text)
         text = re.sub(
             r"@@FNCITE(\d+)@@",
-            r'<link href="#footnote-\1"><super size="60%" rise="35%">\1</super></link>',
+            lambda match: (
+                f'<link href="#footnote-{match[1]}">'
+                f'<super size="{self.footnote_marker_size:g}%" rise="{self.footnote_marker_rise:g}%">'
+                f'{match[1]}</super></link>'
+            ),
             text,
         )
         text = re.sub(
