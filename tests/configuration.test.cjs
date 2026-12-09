@@ -175,3 +175,28 @@ console.log('Letterhead metadata inheritance previews passed.');
   assert.match(html, /imageAttachments\.appendTo\(data\)/);
 }
 console.log('Incremental image attachments, replacements, removal, and request serialization passed.');
+
+{
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const { selectFolderMarkdown, folderUploadFiles } = require('../web/static/documentFolder.js');
+  const file = (name, relative) => ({ name, webkitRelativePath: relative });
+  const main = file('ReadMe.md', 'packet/ReadMe.md');
+  const nested = file('README.md', 'packet/docs/README.md');
+  const notes = file('notes.markdown', 'packet/notes.markdown');
+  const image = file('photo.png', 'packet/images/photo.png');
+  const pdf = file('form.PDF', 'packet/form.PDF');
+  const hidden = file('README.md', 'packet/.cache/README.md');
+  assert.equal(selectFolderMarkdown([notes, image, pdf]), notes);
+  assert.equal(selectFolderMarkdown([nested, notes, main, hidden, pdf]), main);
+  assert.equal(selectFolderMarkdown([notes, nested, hidden]), nested);
+  assert.equal(selectFolderMarkdown([image, pdf]), null);
+  assert.throws(() => selectFolderMarkdown([notes, file('other.md', 'packet/other.md')]), /README/);
+  assert.throws(() => selectFolderMarkdown([nested, file('README.md', 'packet/other/README.md')]), /README/);
+  assert.deepEqual(folderUploadFiles([notes, image, pdf, main]), [notes, image, main]);
+  const html = fs.readFileSync(path.join(__dirname, '../web/index.html'), 'utf8');
+  assert.match(html, /<script src="\/static\/documentFolder\.js"><\/script>/);
+  assert.match(html, /PdfDocumentFolder\.selectFolderMarkdown\(documentFolder\.files\)/);
+  assert.match(html, /PdfDocumentFolder\.folderUploadFiles\(documentFolder\.files\)/);
+}
+console.log('Document folder README selection and PDF exclusion passed.');

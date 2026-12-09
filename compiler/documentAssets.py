@@ -30,8 +30,9 @@ def safe_upload_path(filename: str) -> Path:
 
 
 def document_in_folder(uploads):
-    """Find one Markdown source and refuse executable files in folder uploads."""
-    document = None
+    """Select one Markdown source while ignoring companion PDFs and rejecting unsafe assets."""
+    documents = []
+    image_count = 0
     seen = set()
     for upload in uploads:
         if not upload.filename:
@@ -44,14 +45,23 @@ def document_in_folder(uploads):
             raise ValueError("Document folder contains duplicate file paths.")
         seen.add(key)
         if path.suffix.lower() in MARKDOWN_SUFFIXES:
-            if document is not None:
-                raise ValueError("Choose a folder with only one Markdown document.")
-            document = upload
-        elif path.suffix.lower() not in IMAGE_FORMATS:
-            raise ValueError("Document folders can contain only Markdown and raster images (no scripts, HTML or SVG).")
-    if len(seen) > MAX_ASSETS + 1:
-        raise ValueError("Document folder contains too many files (maximum 101).")
-    return document
+            documents.append((path, upload))
+        elif path.suffix.lower() in IMAGE_FORMATS:
+            image_count += 1
+        elif path.suffix.lower() != ".pdf":
+            raise ValueError("Document folders can contain Markdown, raster images and companion PDFs (no scripts, HTML or SVG).")
+    if image_count > MAX_ASSETS:
+        raise ValueError("Too many document images (maximum 100).")
+    if len(documents) <= 1:
+        return documents[0][1] if documents else None
+    readmes = [(path, upload) for path, upload in documents
+               if path.stem.casefold() == "readme"]
+    if readmes:
+        depth = min(len(path.parts) for path, _ in readmes)
+        closest = [upload for path, upload in readmes if len(path.parts) == depth]
+        if len(closest) == 1:
+            return closest[0]
+    raise ValueError("Choose a folder with one Markdown file or an unambiguous README.md.")
 
 
 def validate_image(upload, path: Path) -> None:
@@ -79,7 +89,7 @@ def save_document_images(folder_uploads, inline_uploads, root: Path, source: Pat
         path = safe_upload_path(upload.filename)
         if any(part.startswith(".") for part in path.parts):
             continue
-        if path.suffix.lower() in MARKDOWN_SUFFIXES:
+        if path.suffix.lower() in MARKDOWN_SUFFIXES or path.suffix.lower() == ".pdf":
             continue
         if path.suffix.lower() not in IMAGE_FORMATS:
             raise ValueError("Unsupported file in document folder; scripts, HTML and SVG are not allowed.")
