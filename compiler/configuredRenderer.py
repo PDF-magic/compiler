@@ -18,6 +18,7 @@ from reportlab.lib.units import inch
 from reportlab.lib.utils import ImageReader
 from reportlab.pdfbase import pdfmetrics
 from reportlab.platypus import (
+    Frame,
     HRFlowable,
     Image,
     KeepInFrame,
@@ -191,7 +192,19 @@ class SectionTrackingDoc(TrackingDoc):
 
     def __init__(self, *args, **kwargs):
         self.heading_entries: list[tuple[str, int, int]] = []
+        self.page_bottoms: dict[int, float] | None = None
+        self.default_page_bottom = None
         super().__init__(*args, **kwargs)
+
+    def handle_pageBegin(self):
+        if self.page_bottoms is not None:
+            self.bottomMargin = self.page_bottoms.get(self.page + 1, self.default_page_bottom)
+            self._calc()
+            # Install the page-specific frame before ReportLab initializes it.
+            self.pageTemplate.frames = [Frame(
+                self.leftMargin, self.bottomMargin, self.width, self.height, id="normal",
+            )]
+        super().handle_pageBegin()
 
     def afterFlowable(self, flowable):
         super().afterFlowable(flowable)
