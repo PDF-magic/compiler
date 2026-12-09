@@ -87,6 +87,14 @@ def submitted_markdown() -> tuple[str | None, str | None, Path | None]:
         return None, str(exc), None
     source_upload = request.files.get("source")
     markdown = request.form.get("markdown", "")
+    if truthy("edit_markdown"):
+        if not markdown.strip():
+            return None, "Enter Markdown text before compiling.", None
+        if source_upload and source_upload.filename:
+            source_path = Path(secure_filename(source_upload.filename) or "document.md")
+        else:
+            source_path = safe_upload_path(folder_source.filename) if folder_source else Path("document.md")
+        return markdown.removeprefix("\ufeff"), None, source_path
     if source_upload and source_upload.filename:
         try:
             text = source_upload.read().decode("utf-8-sig")
@@ -98,7 +106,7 @@ def submitted_markdown() -> tuple[str | None, str | None, Path | None]:
 
     folder_path = safe_upload_path(folder_source.filename) if folder_source else None
     if markdown.strip() and (not folder_source or truthy("edit_markdown")):
-        return markdown, None, folder_path or Path("document.md")
+        return markdown.removeprefix("\ufeff"), None, folder_path or Path("document.md")
     if folder_source:
         try:
             text = folder_source.read().decode("utf-8-sig")
@@ -108,7 +116,7 @@ def submitted_markdown() -> tuple[str | None, str | None, Path | None]:
             folder_source.stream.seek(0)
         return text, None, folder_path
     if markdown.strip():
-        return markdown, None, Path("document.md")
+        return markdown.removeprefix("\ufeff"), None, Path("document.md")
     return None, "Upload a Markdown file or folder, or paste Markdown text.", None
 
 

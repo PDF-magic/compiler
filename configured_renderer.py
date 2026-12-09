@@ -737,11 +737,15 @@ class ConfiguredPdfRenderer(PdfRenderer):
                 quote_lines.append(line.lstrip(">").strip())
                 continue
 
-            heading_match = re.match(r"^(#{2,6})\s+(.*)$", line)
+            heading_match = re.match(r"^(#{1,6})\s+(.*)$", line)
             if heading_match:
                 flush_paragraph()
                 flush_quote()
-                add_heading(len(heading_match.group(1)), heading_match.group(2))
+                level = len(heading_match.group(1))
+                if level == 1:
+                    story.append(self.document_heading(heading_match.group(2)))
+                else:
+                    add_heading(level, heading_match.group(2))
                 continue
 
             list_match = re.match(r"^(\s*)([-*]|\d+\.)\s+(.*)$", line)
