@@ -117,7 +117,7 @@ class TypographySettings:
     top_margin: float = 1.02
     bottom_margin: float = 3.35
     no_notes_bottom_margin: float = 0.78
-    body_first_line_indent: float = 0
+    body_first_line_indent: float = 21.6
     body_space_after: float = 5.4
     h1_space_before: float = 10
     h1_space_after: float = 6.5
