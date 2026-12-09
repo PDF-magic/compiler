@@ -37,12 +37,12 @@ from compiler.urlValidator import validate_urls
 from compiler.markdownFormatter import format_markdown
 from compiler.wordExport import WORD_PROFILES, build_word_document
 
-app = Flask(__name__)
+app = Flask(__name__, template_folder="web", static_folder="web/static", static_url_path="/static")
 app.config["MAX_CONTENT_LENGTH"] = 20 * 1024 * 1024
 
 LETTERHEAD_PRESETS = {
-    "whydrs": Path(app.root_path) / "static" / "letterheads" / "whydrsLogo.svg",
-    "blocktransfer": Path(app.root_path) / "static" / "letterheads" / "blocktransferLogo.svg",
+    "whydrs": Path(app.static_folder) / "letterheads" / "whydrsLogo.svg",
+    "blocktransfer": Path(app.static_folder) / "letterheads" / "blocktransferLogo.svg",
 }
 
 
@@ -362,11 +362,10 @@ def render_pdf():
             latest_commit = request.form.get("latest_commit", "").strip() if draft_footer else ""
             if draft_footer and not latest_commit:
                 repository = request.form.get("source_repository", "").strip()
-                if not repository:
-                    raise ValueError("Enter a commit SHA or a public GitHub repository for the draft footer.")
-                latest_commit = latest_public_github_commit(
-                    repository, request.form.get("source_path", "").strip()
-                )
+                if repository:
+                    latest_commit = latest_public_github_commit(
+                        repository, request.form.get("source_path", "").strip()
+                    )
             letterhead_layout = parse_letterhead_layout(request.form.get("letterhead_layout", ""))
             settings = LetterSettings(
                 show_date=truthy("show_date"),

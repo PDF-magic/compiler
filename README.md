@@ -48,13 +48,13 @@ The configurator accepts an uploaded Markdown file or pasted Markdown and lets y
 - addressee text with an optional bordered letterhead box
 - separate first-page and remaining-page header text, with clickable Markdown links and inline bold/italic formatting
 - footer page-count styles: none, `1`, `Page 1`, `1 of 5`, or `Page 1 of 5`
-- optional subdued `DRAFT | Ref: ... | Commit: ...` footer watermark on every page, including footnote continuations
+- optional subdued `DRAFT` footer watermark with optional reference and source commit details on every page, including footnote continuations
 - optional legal-style preflight validation; findings do not block PDF rendering
 - optional HTTP(S) URL validation and canonicalization checks
 
 Every generated PDF identifies the **PDF Magic Compiler** in its PDF **Creator** metadata, with the running compiler commit's seven-character short SHA when available (for example, `PDF Magic Compiler (abcdef1)`). The document **Author** remains whatever the user entered or inherited; software attribution does not replace document authorship. The compiler reads `PDF_MAGIC_COMPILER_COMMIT_SHA`, `VERCEL_GIT_COMMIT_SHA`, or `GITHUB_SHA` (in that order), or uses HEAD of a local compiler Git checkout. Set `PDF_MAGIC_COMPILER_COMMIT_SHA` to the deployed compiler's full SHA when hosting without its Git checkout. If the running revision cannot be verified, it writes only `PDF Magic Compiler` instead of guessing from the latest upstream commit. This attribution is distinct from any draft-footer SHA, which identifies the source document.
 
-The **Running header & footer** step includes an opt-in draft watermark. Enter a draft reference and a commit SHA to identify the exact source revision in the PDF footer. Alternatively, supply a public GitHub repository (`owner/repository`) and optionally the relative source path; when the SHA field is blank, the compiler resolves the latest commit on the repository's default branch, or the most recent commit affecting that file. The commit is resolved when compiling, not continuously updated after download. GitHub lookup uses its unauthenticated public API; private repositories and rate-limited lookups require a manually pasted SHA. The compiler cannot infer a source commit from a file uploaded through the browser. This footer is disabled by default and is separate from the page-number style.
+The **Running header & footer** step includes an opt-in draft watermark. Leave the metadata fields blank for a plain DRAFT footer, or add an optional draft reference and commit SHA to identify the exact source revision. Alternatively, supply a public GitHub repository (`owner/repository`) and optionally the relative source path; when the SHA field is blank, the compiler resolves the latest commit on the repository's default branch, or the most recent commit affecting that file. The commit is resolved when compiling, not continuously updated after download. GitHub lookup uses its unauthenticated public API; private repositories and rate-limited lookups require a manually pasted SHA. The compiler cannot infer a source commit from a file uploaded through the browser. This footer is disabled by default and is separate from the page-number style.
 
 Section structure is always written into the PDF outline/bookmark metadata. Turning off the visible table of contents only removes the TOC pages, and choosing no visible section numbering only removes numbering from displayed section labels; neither setting removes the PDF section outline.
 
@@ -429,7 +429,8 @@ conformance validation.
 - `app.py` — Flask and Vercel entry point.
 - `pdfCompiler.py` — CLI entry point and core PDF renderer.
 - `compiler/` — rendering, Markdown processing, validation, and export modules.
-- `static/` and `templates/` — browser assets and HTML.
+- `web/` — browser HTML and static assets.
+- `docs/` — documentation and example Markdown.
 - `tests/` — Python and JavaScript regression tests.
 
 Source filenames use lower camelCase; standard entry points, dependency manifests, and third-party distribution filenames retain their established names. Python imports previously targeting standalone helper modules now use the `compiler` package.
