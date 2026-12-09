@@ -39,6 +39,7 @@ from reportlab.platypus import (
 from emoji_renderer import EmojiParagraph as Paragraph, EMOJI_STYLES, render_with_emoji_style, validate_emoji_style
 from page_breaks import PAGE_BREAK_SENTINEL, normalize_page_breaks
 from document_assets import resolve_document_image
+from signature_layout import SignatureImage, SignatureLayout, create_signature_asset
 
 
 SIGNATURE_SENTINEL = "@@PDF_COMPILER_SIGNATURE_BLOCK@@"
@@ -471,6 +472,7 @@ class PdfRenderer:
         self.order: list[str] = []
         self.nums: dict[str, int] = {}
         self._signature_asset: Path | None = None
+        self._signature_layout: SignatureLayout | None = None
         self._signature_asset_finalizer = None
 
         pdfmetrics.registerFontFamily(
@@ -506,7 +508,7 @@ class PdfRenderer:
         if self.signature and not self.signature.exists():
             raise ValueError(f"Signature image not found: {self.signature}")
 
-        asset = self._create_signature_asset()
+        asset, self._signature_layout = self._create_signature_asset()
         self._signature_asset = asset
         self._signature_asset_finalizer = weakref.finalize(self, _delete_generated_asset, asset)
         self.body_text = processed.replace(
@@ -514,10 +516,8 @@ class PdfRenderer:
             f"![signature]({asset.as_posix()})",
         )
 
-    def _create_signature_asset(self) -> Path:
-        """Create a professionally normalized responsive signature block."""
-        from signature_layout import create_signature_asset
-
+    def _create_signature_asset(self) -> tuple[Path, SignatureLayout]:
+        """Prepare full-resolution ink and its independent print layout."""
         return create_signature_asset(self.signature)
 
     def _resolve_image_reference(self, reference: str) -> Path:
@@ -1176,8 +1176,12 @@ class PdfRenderer:
 
     def markdown_image(self, image_path: Path) -> Image:
         """Size embedded Markdown images to the document's available body frame."""
-        with PILImage.open(image_path) as source_image:
-            width, height = source_image.size
+        signature_layout = self._signature_layout if image_path == self._signature_asset else None
+        if signature_layout is not None:
+            width, height = signature_layout.width, signature_layout.height
+        else:
+            with PILImage.open(image_path) as source_image:
+                width, height = source_image.size
 
         # SimpleDocTemplate frames have 6-point padding on every edge.
         # Reserve the following 8-point gap and 1 point for fit-rounding safety.
@@ -1185,7 +1189,10 @@ class PdfRenderer:
         max_height = self.page_height - self.top - self.bottom - 12 - 8 - 1
         scale = min(max_width / width, max_height / height, 1.0)
 
-        flowable = Image(str(image_path), width * scale, height * scale)
+        if signature_layout is not None:
+            flowable = SignatureImage(image_path, signature_layout, scale)
+        else:
+            flowable = Image(str(image_path), width * scale, height * scale)
         flowable.spaceAfter = 8
         return flowable
 
