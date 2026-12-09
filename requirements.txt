@@ -1,6 +1,7 @@
 Flask
 Pillow
 reportlab
+pyphen
 PyMuPDF
 python-docx
 pikepdf>=10.0

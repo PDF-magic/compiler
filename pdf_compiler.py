@@ -360,6 +360,21 @@ def advance_code_fence(line: str, active: str | None) -> tuple[str | None, bool]
     return active, False
 
 
+def normalize_atx_headings(markdown: str) -> str:
+    """Normalize Markdown ATX headings outside fenced code for all PDF renderers."""
+    lines = []
+    fence_marker = None
+    for line in markdown.splitlines():
+        fence_marker, boundary = advance_code_fence(line, fence_marker)
+        if not boundary and fence_marker is None:
+            match = re.match(r"^ {0,3}(#{1,6})[ \t]+(.+?)\s*$", line)
+            if match:
+                title = re.sub(r"[ \t]+#+$", "", match.group(2)).strip()
+                line = f"{match.group(1)} {title}"
+        lines.append(line)
+    return "\n".join(lines)
+
+
 def extract_footnotes(markdown: str) -> tuple[str, dict[str, str]]:
     notes: dict[str, str] = {}
     body: list[str] = []
@@ -488,7 +503,7 @@ class PdfRenderer:
             boldItalic="Times-BoldItalic",
         )
 
-        raw = self.source.read_text(encoding="utf-8")
+        raw = normalize_atx_headings(self.source.read_text(encoding="utf-8-sig"))
         body = extract_body(raw, start_heading)
         self.body_text, self.note_defs = extract_footnotes(body)
         self.body_text = normalize_page_breaks(self.body_text)
@@ -551,6 +566,7 @@ class PdfRenderer:
                 fontName=base,
                 fontSize=11,
                 leading=14.2,
+                hyphenationLang="en_US",
                 spaceAfter=5.4,
             )
         )
@@ -672,6 +688,7 @@ class PdfRenderer:
                 fontName=base,
                 fontSize=8.8,
                 leading=9.9,
+                hyphenationLang="en_US",
                 leftIndent=0.20 * inch,
                 firstLineIndent=-0.20 * inch,
                 spaceAfter=1.8,
@@ -1199,7 +1216,16 @@ class PdfRenderer:
 
         text = self.interpolate_note_numbers(text, linked=True)
         text = text.replace("&nbsp;", " ")
-        text = self.url_re.sub(lambda m: f"{m.group(1)} ({m.group(2)})", text)
+        markdown_links: dict[str, tuple[str, str]] = {}
+        def protect_link(match):
+            key = f"@@MDLINK{len(markdown_links)}@@"
+            while key in text or key in markdown_links:
+                key += "@"
+            markdown_links[key] = (match.group(1), match.group(2))
+            return key
+
+        text = re.sub(r"(?<!!)\[([^\]\n]+)\]\((https?://(?:[^()\s]|\([^()\s]*\))+)\)",
+                      protect_link, text)
         if self.smart_quotes:
             text = smarten_quotes(text)
         text = html.escape(text, quote=False)
@@ -1228,13 +1254,26 @@ class PdfRenderer:
             )
             for part in parts
         )
+        for placeholder, (label, url) in markdown_links.items():
+            if self.smart_quotes:
+                label = smarten_quotes(label)
+            label = html.escape(label, quote=False)
+            label = re.sub(r"\*\*([^*]+)\*\*|__([^_]+)__",
+                           lambda m: f"<b>{m.group(1) or m.group(2)}</b>", label)
+            label = re.sub(r"(?<!\*)\*([^*\n]+)\*(?!\*)|(?<![\w/])_([^_\n]+)_(?![\w/])",
+                           lambda m: f"<i>{m.group(1) or m.group(2)}</i>", label)
+            if self.underline_links:
+                label = f"<u>{label}</u>"
+            href = html.escape(url, quote=True)
+            text = text.replace(placeholder, f'<link href="{href}" color="{self.link_color}">{label}</link>')
         for placeholder, markup in code_spans.items():
             text = text.replace(placeholder, markup)
         return text, refs
 
     def code_paragraph(self, text: str) -> RefParagraph:
         """Render a fenced-code line literally, without Markdown substitutions."""
-        return RefParagraph(html.escape(text, quote=False), self.styles["BodyX"], [])
+        style = ParagraphStyle("CodeLineX", parent=self.styles["BodyX"], hyphenationLang="")
+        return RefParagraph(html.escape(text, quote=False), style, [])
 
     def paragraph(self, text: str, style: ParagraphStyle) -> RefParagraph | PageBreak:
         if text.strip() == PAGE_BREAK_SENTINEL:
@@ -1267,6 +1306,17 @@ class PdfRenderer:
         else:
             style = base_style
         return RefParagraph(rendered, style, refs, bulletText=marker)
+
+    def document_heading(self, text: str) -> RefParagraph:
+        """Render an unnumbered Markdown H1 without shifting section anchors."""
+        base = self.styles["H1X"]
+        style = ParagraphStyle(
+            "DocumentHeadingX", parent=base,
+            fontSize=base.fontSize * 1.2, leading=base.leading * 1.2,
+            keepWithNext=True,
+        )
+        rendered, refs = self.markdown_inline(text, True)
+        return RefParagraph(rendered, style, refs)
 
     @staticmethod
     def clean_heading(text: str) -> str:
@@ -1384,11 +1434,15 @@ class PdfRenderer:
                 quote_lines.append(line.lstrip(">").strip())
                 continue
 
-            heading_match = re.match(r"^(#{2,6})\s+(.*)$", line)
+            heading_match = re.match(r"^(#{1,6})\s+(.*)$", line)
             if heading_match:
                 flush_paragraph()
                 flush_quote()
-                add_heading(len(heading_match.group(1)), heading_match.group(2))
+                level = len(heading_match.group(1))
+                if level == 1:
+                    story.append(self.document_heading(heading_match.group(2)))
+                else:
+                    add_heading(level, heading_match.group(2))
                 continue
 
             list_match = re.match(r"^(\s*)([-*]|\d+\.)\s+(.*)$", line)
