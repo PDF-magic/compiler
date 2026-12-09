@@ -173,9 +173,27 @@ class RenderStyleTests(unittest.TestCase):
         self.assertFalse(typography.full_page_without_notes)
         self.assertFalse(typography.keep_headings_with_text)
 
+    def test_citation_marker_controls_reach_pdf_renderer(self):
+        from unittest.mock import patch
+        client = app.test_client()
+        html = client.get("/").data
+        self.assertIn(b'name="footnote_marker_size"', html)
+        self.assertIn(b'name="footnote_marker_rise"', html)
+        with patch("app.FirstPagePdfRenderer", wraps=FirstPagePdfRenderer) as renderer:
+            response = client.post("/render", data={
+                "markdown": "Body.[^a]\n\n[^a]: Source.",
+                "footnote_marker_size": "45", "footnote_marker_rise": "20",
+            })
+        self.assertEqual(response.status_code, 200)
+        typography = renderer.call_args.kwargs["typography"]
+        self.assertEqual(typography.footnote_marker_size, 45)
+        self.assertEqual(typography.footnote_marker_rise, 20)
+
     def test_invalid_presentation_controls_return_400(self):
         for data in ({'left_margin': 'nan'}, {'quote_left_indent': '-1'},
-                     {'body_alignment': 'unknown'}, {'footnote_line_spacing': '4'}):
+                     {'body_alignment': 'unknown'}, {'footnote_line_spacing': '4'},
+                     {'footnote_marker_size': '0'}, {'footnote_marker_size': '101'},
+                     {'footnote_marker_rise': '-1'}, {'footnote_marker_rise': 'nan'}):
             with self.subTest(data=data):
                 response = app.test_client().post('/render', data={'markdown': 'Text.', **data})
                 self.assertEqual(response.status_code, 400)

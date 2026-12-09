@@ -215,7 +215,7 @@ class FootnoteNumberReferenceTests(unittest.TestCase):
         self.assertEqual(
             rendered,
             'See <font name="Courier">{real}</font> and <link href="#footnote-1">1</link>; '
-            '<font name="Courier">[^real]</font> and <link href="#footnote-1"><super>1</super></link>.',
+            '<font name="Courier">[^real]</font> and <link href="#footnote-1"><super size="60%" rise="35%">1</super></link>.',
         )
         self.assertEqual(refs, [1])
 
@@ -228,9 +228,26 @@ class FootnoteNumberReferenceTests(unittest.TestCase):
         rendered, refs = renderer.markdown_inline("Alpha.[^ref-a]")
         self.assertEqual(
             rendered,
-            'Alpha.<link href="#footnote-1"><super>1</super></link>',
+            'Alpha.<link href="#footnote-1"><super size="60%" rise="35%">1</super></link>',
         )
         self.assertEqual(refs, [1])
+
+    def test_superscript_citations_scale_with_body_text(self):
+        from reportlab.lib.styles import ParagraphStyle
+        from reportlab.platypus import Paragraph
+
+        temp, renderer = self.renderer_for("Alpha.[^a]\n\n[^a]: Source.")
+        self.addCleanup(temp.cleanup)
+        rendered, _ = renderer.markdown_inline("Alpha.[^a] See note {a}.")
+        for size in (10, 12, 16):
+            with self.subTest(size=size):
+                paragraph = Paragraph(rendered, ParagraphStyle("Sample", fontSize=size))
+                markers = [f for f in paragraph.frags if f.text == "1"]
+                self.assertEqual(len(markers), 2)
+                self.assertAlmostEqual(markers[0].fontSize, size * 0.60)
+                self.assertAlmostEqual(markers[0].rise, size * 0.35)
+                self.assertEqual(markers[1].fontSize, size)
+                self.assertEqual(markers[1].rise, 0)
 
     def test_builds_pdf_with_internal_note_destinations(self):
         temp, renderer = self.renderer_for(

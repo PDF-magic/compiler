@@ -106,6 +106,8 @@ Upload a signature image in the web configurator or pass `--signature path/to/si
 
 ## Footnote number references
 
+Under Typography → Footnotes, citation marker size and superscript rise are independently adjustable as percentages of the surrounding font size (defaults: 60% and 35%). They do not change the footnote text size or ordinary numbered cross-references.
+
 Markdown footnote keys can be reused as stable references to the final rendered note number. A normal footnote citation assigns the number:
 
 ```markdown

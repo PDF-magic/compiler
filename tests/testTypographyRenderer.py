@@ -74,6 +74,32 @@ class TypographyRendererTests(unittest.TestCase):
             self.assertEqual(renderer.styles["H4X"].fontSize, 12.0)
             self.assertEqual(renderer.styles["FootX"].fontSize, 9.0)
 
+    def test_custom_citation_marker_size_and_rise(self):
+        from reportlab.platypus import Paragraph
+
+        for preset in ("classic", "professional"):
+            defaults = TypographySettings.for_style(preset)
+            self.assertEqual(defaults.footnote_marker_size, 60)
+            self.assertEqual(defaults.footnote_marker_rise, 35)
+
+        with TemporaryDirectory() as temp:
+            renderer = self._renderer(
+                Path(temp), TypographySettings(
+                    body_font_size=16, footnote_font_size=9,
+                    footnote_marker_size=45, footnote_marker_rise=20,
+                ),
+            )
+            rendered, refs = renderer.markdown_inline("Body.[^1] See note {1}.")
+            paragraph = Paragraph(rendered, renderer.styles["BodyX"])
+            markers = [fragment for fragment in paragraph.frags if fragment.text == "1"]
+            self.assertEqual(refs, [1])
+            self.assertEqual(len(markers), 2)
+            self.assertAlmostEqual(markers[0].fontSize, 7.2)
+            self.assertAlmostEqual(markers[0].rise, 3.2)
+            self.assertEqual(markers[1].fontSize, 16)
+            self.assertEqual(markers[1].rise, 0)
+            self.assertEqual(renderer.styles["FootX"].fontSize, 9)
+
     def test_blockquote_background_border_and_contrast_are_customizable(self):
         typography = TypographySettings(
             blockquote_color="#2E732E",
