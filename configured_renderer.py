@@ -645,12 +645,19 @@ class ConfiguredPdfRenderer(PdfRenderer):
         fence_marker: str | None = None
         toc_inserted = False
         counts = {level: 0 for level in range(2, 7)}
+        opening_paragraph = True
 
         def flush_paragraph():
-            nonlocal paragraph_lines
+            nonlocal paragraph_lines, opening_paragraph
             if paragraph_lines:
                 text = " ".join(line.strip() for line in paragraph_lines if line.strip())
-                story.append(self.paragraph(text, self.styles["BodyX"]))
+                style = self.styles["BodyX"]
+                if opening_paragraph:
+                    style = self.styles.byName.get("OpeningBodyX", style)
+                paragraph = self.paragraph(text, style)
+                story.append(paragraph)
+                if isinstance(paragraph, RefParagraph):
+                    opening_paragraph = False
                 paragraph_lines = []
 
         def flush_quote():
@@ -746,6 +753,7 @@ class ConfiguredPdfRenderer(PdfRenderer):
                     story.append(self.document_heading(heading_match.group(2)))
                 else:
                     add_heading(level, heading_match.group(2))
+                opening_paragraph = True
                 continue
 
             list_match = re.match(r"^(\s*)([-*]|\d+\.)\s+(.*)$", line)
