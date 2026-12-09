@@ -62,6 +62,7 @@ PROFESSIONAL_TYPOGRAPHY = {
     'footnote_reserve': 3.05,
     'footnote_bottom_margin': 0.65,
     'page_number_bottom_offset': 0.45,
+    'indent_opening_paragraphs': False,
     'keep_headings_with_text': True,
     'deep_heading_italic': True,
     'auto_size_footnote_area': True,
@@ -98,6 +99,7 @@ PRESENTATION_CONTROLS = {
 }
 
 PRESENTATION_TOGGLES = {
+    'indent_opening_paragraphs': 'Indent opening paragraphs',
     'keep_headings_with_text': 'Keep headings with following text',
     'deep_heading_italic': 'Italicize deep headings',
     'auto_size_footnote_area': 'Reduce footnote reserve for short note sets',
@@ -117,7 +119,7 @@ class TypographySettings:
     top_margin: float = 1.02
     bottom_margin: float = 3.35
     no_notes_bottom_margin: float = 0.78
-    body_first_line_indent: float = 0
+    body_first_line_indent: float = 21.6
     body_space_after: float = 5.4
     h1_space_before: float = 10
     h1_space_after: float = 6.5
@@ -136,6 +138,7 @@ class TypographySettings:
     footnote_reserve: float = 3.05
     footnote_bottom_margin: float = 0.24
     page_number_bottom_offset: float = 0.14
+    indent_opening_paragraphs: bool = True
     keep_headings_with_text: bool = False
     deep_heading_italic: bool = False
     auto_size_footnote_area: bool = False
@@ -411,6 +414,8 @@ class TypographyPdfRenderer(ConfiguredPdfRenderer):
         styles["BodyX"].alignment = {"left": 0, "center": 1, "right": 2, "justify": TA_JUSTIFY}[typography.body_alignment]
         styles["BodyX"].firstLineIndent = typography.body_first_line_indent
         styles["BodyX"].spaceAfter = typography.body_space_after
+        if not typography.indent_opening_paragraphs:
+            styles.add(ParagraphStyle("OpeningBodyX", parent=styles["BodyX"], firstLineIndent=0))
         for level in range(1, 5):
             style = styles[f"H{level}X"]
             style.spaceBefore = getattr(typography, f"h{level}_space_before")

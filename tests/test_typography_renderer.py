@@ -27,6 +27,33 @@ class TypographyRendererTests(unittest.TestCase):
             self.assertEqual(renderer.styles["ListX"].fontSize, 12.0)
             self.assertAlmostEqual(renderer.styles["QuoteX"].leading, 15.6)
 
+    def test_opening_paragraph_indentation_follows_preset_and_override(self):
+        text = (
+            "Opening prose.\n\nSecond prose.\n\n"
+            "## Section\n\nSection opening.\n\nSection continuation.\n\n"
+            "### Subsection\n\nSubsection opening.\n\nSubsection continuation."
+        )
+        for preset, override, opening_indent in (
+            ("professional", {}, 0),
+            ("classic", {}, 21.6),
+            ("professional", {"indent_opening_paragraphs": True}, 21.6),
+            ("classic", {"indent_opening_paragraphs": False}, 0),
+        ):
+            with self.subTest(preset=preset, override=override), TemporaryDirectory() as temp:
+                root = Path(temp)
+                source = root / "source.md"
+                source.write_text(text, encoding="utf-8")
+                renderer = TypographyPdfRenderer(
+                    source, root / "output.pdf",
+                    typography=TypographySettings.for_style(preset, **override),
+                )
+                body = [
+                    item.style.firstLineIndent for item in renderer.build_story()
+                    if getattr(getattr(item, "style", None), "name", "") in
+                    {"BodyX", "OpeningBodyX"}
+                ]
+                self.assertEqual(body, [opening_indent, 21.6] * 3)
+
     def test_font_sizes_and_spacing_are_customizable(self):
         typography = TypographySettings(
             body_font_size=10.5,
