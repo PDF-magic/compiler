@@ -1,14 +1,14 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const { filenameFromDisposition, downloadFormattedMarkdown } = require('../static/markdownDownload.js');
+const { filenameFromDisposition, downloadFormattedMarkdown } = require('../web/static/markdownDownload.js');
 
 async function run() {
   assert.equal(filenameFromDisposition('attachment; filename="my-report-formatted.md"'), 'my-report-formatted.md');
   assert.equal(filenameFromDisposition('attachment; filename=report-formatted.markdown'), 'report-formatted.markdown');
   assert.equal(filenameFromDisposition(null), 'document-formatted.md');
 
-  const html = fs.readFileSync(path.join(__dirname, '../templates/index.html'), 'utf8');
+  const html = fs.readFileSync(path.join(__dirname, '../web/index.html'), 'utf8');
   assert.match(html, /id="download-formatted-markdown" type="checkbox"/);
   assert.doesNotMatch(html, /id="download-formatted-markdown"[^>]*\bchecked\b/);
   assert.match(html, /if \(formattedMarkdownOption.checked\) \{/);
@@ -69,7 +69,7 @@ async function run() {
 }
 async function testCompileErrorNotification() {
   const vm = require('node:vm');
-  const html = fs.readFileSync(path.join(__dirname, '../templates/index.html'), 'utf8');
+  const html = fs.readFileSync(path.join(__dirname, '../web/index.html'), 'utf8');
   assert.match(html, /id="compile-error" class="compile-error" hidden/);
   assert.match(html, /role="alert" aria-atomic="true"/);
   assert.match(html, /id="dismiss-compile-error" type="button" aria-label="Dismiss compilation error"/);

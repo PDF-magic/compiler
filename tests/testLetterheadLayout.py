@@ -109,8 +109,8 @@ class LetterheadLayoutTests(unittest.TestCase):
 
     def test_web_editor_has_keyboard_and_drag_controls(self):
         root = Path(__file__).resolve().parents[1]
-        script = (root / "static" / "letterheadLayout.js").read_text(encoding="utf-8")
-        template = (root / "templates" / "index.html").read_text(encoding="utf-8")
+        script = (root / "web" / "static" / "letterheadLayout.js").read_text(encoding="utf-8")
+        template = (root / "web" / "index.html").read_text(encoding="utf-8")
         self.assertIn("pointermove", script)
         self.assertIn("ArrowLeft", script)
         self.assertIn('name="letterhead_layout"', template)

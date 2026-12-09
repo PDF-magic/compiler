@@ -37,12 +37,12 @@ from compiler.urlValidator import validate_urls
 from compiler.markdownFormatter import format_markdown
 from compiler.wordExport import WORD_PROFILES, build_word_document
 
-app = Flask(__name__)
+app = Flask(__name__, template_folder="web", static_folder="web/static", static_url_path="/static")
 app.config["MAX_CONTENT_LENGTH"] = 20 * 1024 * 1024
 
 LETTERHEAD_PRESETS = {
-    "whydrs": Path(app.root_path) / "static" / "letterheads" / "whydrsLogo.svg",
-    "blocktransfer": Path(app.root_path) / "static" / "letterheads" / "blocktransferLogo.svg",
+    "whydrs": Path(app.static_folder) / "letterheads" / "whydrsLogo.svg",
+    "blocktransfer": Path(app.static_folder) / "letterheads" / "blocktransferLogo.svg",
 }
 
 
