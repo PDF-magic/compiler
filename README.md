@@ -32,6 +32,9 @@ The configurator accepts an uploaded Markdown file or pasted Markdown and lets y
 - output filename
 - PDF metadata beneath Letterhead: Title and Subject inherit the visible document title, Author inherits the wordmark, and each can be overridden independently
 - optional previous PDF upload that fills otherwise-unset Title, Author, Subject, and Keywords; manual metadata values take priority
+- automatic English word hyphenation in prose and footnotes
+- Markdown document titles (`# Title`) and numbered section headings (`##` through `######`)
+- clickable Markdown link labels and bare HTTP(S) URLs
 - optional smart quotes in rendered text
 - section numbering: legal form such as `I.B.3.a.i`, decimal form such as `1.2.3.4.5`, or no visible numbering
 - optional visible table of contents using the generated section labels and page locations

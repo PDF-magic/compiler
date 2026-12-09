@@ -62,12 +62,12 @@ class PlaintextLinkTests(unittest.TestCase):
                 self.assertEqual(any(f.us_lines for f in paragraph.frags), enabled)
                 self.assertEqual(self.link_targets(rendered, renderer), ["https://example.com"])
 
-    def test_markdown_link_preserves_visible_format_and_clicks_url(self):
+    def test_markdown_link_clicks_label_without_printing_url(self):
         with TemporaryDirectory() as temp:
             renderer = self.make_renderer(Path(temp))
             rendered, _ = renderer.markdown_inline("[SEC rules](https://www.sec.gov/rules).")
 
-            self.assertTrue(rendered.startswith("SEC rules ("))
+            self.assertEqual(Paragraph(rendered, renderer.styles["BodyX"]).getPlainText(), "SEC rules.")
             self.assertEqual(
                 self.link_targets(rendered, renderer),
                 ["https://www.sec.gov/rules"],

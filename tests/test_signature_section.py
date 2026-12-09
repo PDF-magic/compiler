@@ -2,6 +2,8 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
 
+import fitz
+
 from PIL import Image, ImageDraw
 from reportlab.platypus import Image as FlowableImage
 
@@ -47,6 +49,34 @@ class SignatureSectionTests(unittest.TestCase):
                     )
                 finally:
                     renderer._cleanup_signature_asset()
+
+    def test_full_resolution_ink_is_embedded_at_compact_size_in_both_renderers(self):
+        with TemporaryDirectory() as temp:
+            root = Path(temp)
+            source = root / "letter.md"
+            source.write_text("Sincerely,\n\n[[signature]]\n\nSigner\n", encoding="utf-8")
+            signature = root / "signature.png"
+            image = Image.new("RGBA", (2400, 600), (0, 0, 0, 0))
+            ImageDraw.Draw(image).line((0, 0, 2399, 599), fill=(10, 20, 30, 128), width=6)
+            image.save(signature)
+
+            for renderer_class in (PdfRenderer, ConfiguredPdfRenderer):
+                with self.subTest(renderer=renderer_class.__name__):
+                    output = root / f"{renderer_class.__name__}.pdf"
+                    renderer = renderer_class(source, output, signature=signature)
+                    renderer.build()
+                    with fitz.open(output) as document:
+                        images = document[0].get_images(full=True)
+                        self.assertEqual(len(images), 1)
+                        self.assertEqual(images[0][2:4], (2400, 600))
+                        self.assertNotEqual(images[0][1], 0)
+                        bounds = document[0].get_image_rects(images[0][0])[0]
+                        self.assertAlmostEqual(bounds.width, 152, places=2)
+                        self.assertAlmostEqual(bounds.height, 38, places=2)
+                        self.assertTrue(any(
+                            any(item[0] == "l" for item in drawing["items"])
+                            for drawing in document[0].get_drawings()
+                        ))
 
     def test_tag_without_upload_still_renders_a_signing_line(self):
         with TemporaryDirectory() as temp:

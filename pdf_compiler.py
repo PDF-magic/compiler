@@ -40,6 +40,7 @@ from emoji_renderer import EmojiParagraph as Paragraph, EMOJI_STYLES, render_wit
 from page_breaks import PAGE_BREAK_SENTINEL, normalize_page_breaks
 from document_assets import resolve_document_image
 from markdown_footnotes import advance_code_fence, extract_footnotes
+from signature_layout import SignatureImage, SignatureLayout, create_signature_asset
 
 
 SIGNATURE_SENTINEL = "@@PDF_COMPILER_SIGNATURE_BLOCK@@"
@@ -346,6 +347,21 @@ def extract_body(markdown: str, start_heading: str | None = None) -> str:
     return markdown[match.end() :].strip()
 
 
+def normalize_atx_headings(markdown: str) -> str:
+    """Normalize Markdown ATX headings outside fenced code for all PDF renderers."""
+    lines = []
+    fence_marker = None
+    for line in markdown.splitlines():
+        fence_marker, boundary = advance_code_fence(line, fence_marker)
+        if not boundary and fence_marker is None:
+            match = re.match(r"^ {0,3}(#{1,6})[ \t]+(.+?)\s*$", line)
+            if match:
+                title = re.sub(r"[ \t]+#+$", "", match.group(2)).strip()
+                line = f"{match.group(1)} {title}"
+        lines.append(line)
+    return "\n".join(lines)
+
+
 def replace_signature_tags(markdown: str) -> tuple[str, int]:
     """Replace standalone ``[[signature]]`` tags outside fenced code."""
     output: list[str] = []
@@ -428,6 +444,7 @@ class PdfRenderer:
         self.order: list[str] = []
         self.nums: dict[str, int] = {}
         self._signature_asset: Path | None = None
+        self._signature_layout: SignatureLayout | None = None
         self._signature_asset_finalizer = None
 
         pdfmetrics.registerFontFamily(
@@ -438,7 +455,7 @@ class PdfRenderer:
             boldItalic="Times-BoldItalic",
         )
 
-        raw = self.source.read_text(encoding="utf-8")
+        raw = normalize_atx_headings(self.source.read_text(encoding="utf-8-sig"))
         body = extract_body(raw, start_heading)
         self.body_text, self.note_defs = extract_footnotes(body)
         self.body_text = normalize_page_breaks(self.body_text)
@@ -465,7 +482,7 @@ class PdfRenderer:
         if self.signature and not self.signature.exists():
             raise ValueError(f"Signature image not found: {self.signature}")
 
-        asset = self._create_signature_asset()
+        asset, self._signature_layout = self._create_signature_asset()
         self._signature_asset = asset
         self._signature_asset_finalizer = weakref.finalize(self, _delete_generated_asset, asset)
         self.body_text = processed.replace(
@@ -473,10 +490,8 @@ class PdfRenderer:
             f"![signature]({asset.as_posix()})",
         )
 
-    def _create_signature_asset(self) -> Path:
-        """Create a professionally normalized responsive signature block."""
-        from signature_layout import create_signature_asset
-
+    def _create_signature_asset(self) -> tuple[Path, SignatureLayout]:
+        """Prepare full-resolution ink and its independent print layout."""
         return create_signature_asset(self.signature)
 
     def _resolve_image_reference(self, reference: str) -> Path:
@@ -501,6 +516,7 @@ class PdfRenderer:
                 fontName=base,
                 fontSize=11,
                 leading=14.2,
+                hyphenationLang="en_US",
                 spaceAfter=5.4,
             )
         )
@@ -622,6 +638,7 @@ class PdfRenderer:
                 fontName=base,
                 fontSize=8.8,
                 leading=9.9,
+                hyphenationLang="en_US",
                 leftIndent=0.20 * inch,
                 firstLineIndent=-0.20 * inch,
                 spaceAfter=1.8,
@@ -1149,7 +1166,16 @@ class PdfRenderer:
 
         text = self.interpolate_note_numbers(text, linked=True)
         text = text.replace("&nbsp;", " ")
-        text = self.url_re.sub(lambda m: f"{m.group(1)} ({m.group(2)})", text)
+        markdown_links: dict[str, tuple[str, str]] = {}
+        def protect_link(match):
+            key = f"@@MDLINK{len(markdown_links)}@@"
+            while key in text or key in markdown_links:
+                key += "@"
+            markdown_links[key] = (match.group(1), match.group(2))
+            return key
+
+        text = re.sub(r"(?<!!)\[([^\]\n]+)\]\((https?://(?:[^()\s]|\([^()\s]*\))+)\)",
+                      protect_link, text)
         if self.smart_quotes:
             text = smarten_quotes(text)
         text = html.escape(text, quote=False)
@@ -1178,13 +1204,26 @@ class PdfRenderer:
             )
             for part in parts
         )
+        for placeholder, (label, url) in markdown_links.items():
+            if self.smart_quotes:
+                label = smarten_quotes(label)
+            label = html.escape(label, quote=False)
+            label = re.sub(r"\*\*([^*]+)\*\*|__([^_]+)__",
+                           lambda m: f"<b>{m.group(1) or m.group(2)}</b>", label)
+            label = re.sub(r"(?<!\*)\*([^*\n]+)\*(?!\*)|(?<![\w/])_([^_\n]+)_(?![\w/])",
+                           lambda m: f"<i>{m.group(1) or m.group(2)}</i>", label)
+            if self.underline_links:
+                label = f"<u>{label}</u>"
+            href = html.escape(url, quote=True)
+            text = text.replace(placeholder, f'<link href="{href}" color="{self.link_color}">{label}</link>')
         for placeholder, markup in code_spans.items():
             text = text.replace(placeholder, markup)
         return text, refs
 
     def code_paragraph(self, text: str) -> RefParagraph:
         """Render a fenced-code line literally, without Markdown substitutions."""
-        return RefParagraph(html.escape(text, quote=False), self.styles["BodyX"], [])
+        style = ParagraphStyle("CodeLineX", parent=self.styles["BodyX"], hyphenationLang="")
+        return RefParagraph(html.escape(text, quote=False), style, [])
 
     def paragraph(self, text: str, style: ParagraphStyle) -> RefParagraph | PageBreak:
         if text.strip() == PAGE_BREAK_SENTINEL:
@@ -1218,6 +1257,17 @@ class PdfRenderer:
             style = base_style
         return RefParagraph(rendered, style, refs, bulletText=marker)
 
+    def document_heading(self, text: str) -> RefParagraph:
+        """Render an unnumbered Markdown H1 without shifting section anchors."""
+        base = self.styles["H1X"]
+        style = ParagraphStyle(
+            "DocumentHeadingX", parent=base,
+            fontSize=base.fontSize * 1.2, leading=base.leading * 1.2,
+            keepWithNext=True,
+        )
+        rendered, refs = self.markdown_inline(text, True)
+        return RefParagraph(rendered, style, refs)
+
     @staticmethod
     def clean_heading(text: str) -> str:
         return re.sub(
@@ -1228,8 +1278,12 @@ class PdfRenderer:
 
     def markdown_image(self, image_path: Path) -> Image:
         """Size embedded Markdown images to the document's available body frame."""
-        with PILImage.open(image_path) as source_image:
-            width, height = source_image.size
+        signature_layout = self._signature_layout if image_path == self._signature_asset else None
+        if signature_layout is not None:
+            width, height = signature_layout.width, signature_layout.height
+        else:
+            with PILImage.open(image_path) as source_image:
+                width, height = source_image.size
 
         # SimpleDocTemplate frames have 6-point padding on every edge.
         # Reserve the following 8-point gap and 1 point for fit-rounding safety.
@@ -1237,7 +1291,10 @@ class PdfRenderer:
         max_height = self.page_height - self.top - self.bottom - 12 - 8 - 1
         scale = min(max_width / width, max_height / height, 1.0)
 
-        flowable = Image(str(image_path), width * scale, height * scale)
+        if signature_layout is not None:
+            flowable = SignatureImage(image_path, signature_layout, scale)
+        else:
+            flowable = Image(str(image_path), width * scale, height * scale)
         flowable.spaceAfter = 8
         return flowable
 
@@ -1334,11 +1391,15 @@ class PdfRenderer:
                 quote_lines.append(line.lstrip(">").strip())
                 continue
 
-            heading_match = re.match(r"^(#{2,6})\s+(.*)$", line)
+            heading_match = re.match(r"^(#{1,6})\s+(.*)$", line)
             if heading_match:
                 flush_paragraph()
                 flush_quote()
-                add_heading(len(heading_match.group(1)), heading_match.group(2))
+                level = len(heading_match.group(1))
+                if level == 1:
+                    story.append(self.document_heading(heading_match.group(2)))
+                else:
+                    add_heading(level, heading_match.group(2))
                 continue
 
             list_match = re.match(r"^(\s*)([-*]|\d+\.)\s+(.*)$", line)
