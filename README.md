@@ -102,7 +102,7 @@ John Wooten
 Chief Compliance Officer
 ```
 
-Upload a signature image in the web configurator or pass `--signature path/to/signature.png` on the command line. The compiler trims white or transparent padding, places the handwriting over a short signing line, and renders just the blank line when no image is supplied. The tag is recognized only on its own line outside fenced code blocks, so examples can safely show `[[signature]]` inside a code fence.
+Upload a signature image in the web configurator or pass `--signature path/to/signature.png` on the command line. The compiler trims white or transparent padding, places the handwriting over a short signing line, and renders just the blank line when no image is supplied. The tag is recognized only on its own line outside fenced code blocks, so examples can safely show `[[signature]]` inside a code fence. In the Signature tab, choose **Right-aligned closing block** (or use `--signature-alignment right`) to align the signing line, signature, a short comma-ended closing immediately before the tag, and consecutive short signer-detail paragraphs afterward with the right body margin. Separate the closing and signer details into Markdown paragraphs. Alignment stops at ordinary sentence-like prose or other document elements. The existing layout remains available.
 
 ## Footnote number references
 

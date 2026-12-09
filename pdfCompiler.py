@@ -410,6 +410,7 @@ class PdfRenderer:
         *,
         logo: Path | None = None,
         signature: Path | None = None,
+        signature_alignment: str = "default",
         wordmark: str | None = None,
         title: str | None = None,
         author: str | None = None,
@@ -427,6 +428,9 @@ class PdfRenderer:
         self.output = output
         self.logo = logo
         self.signature = signature
+        if signature_alignment not in {"default", "right"}:
+            raise ValueError("Unknown signature block alignment.")
+        self.signature_alignment = signature_alignment
         self.wordmark = wordmark
         self.title = title or source.stem
         self.author = author or ""
@@ -1282,6 +1286,49 @@ class PdfRenderer:
             text,
         ).strip()
 
+    def align_signature_blocks(self, story):
+        """Right-align short closing paragraphs surrounding a real signature tag."""
+        if self.signature_alignment != "right":
+            return
+
+        def closing_text(item):
+            if not isinstance(item, RefParagraph) or item.outline or item.footnote_refs:
+                return None
+            if item.style.name not in {"BodyX", "OpeningBodyX"}:
+                return None
+            text = item.getPlainText().strip()
+            # Do not absorb ordinary prose, headings, quotations, or appendices.
+            if not text or len(text) > 120 or len(text.split()) > 12:
+                return None
+            return text
+
+        def align_text(item):
+            item.style = ParagraphStyle(
+                "SignatureTextX", parent=item.style, alignment=TA_RIGHT,
+                leftIndent=0, rightIndent=0, firstLineIndent=0,
+            )
+
+        for index, item in enumerate(story):
+            if not isinstance(item, SignatureImage):
+                continue
+            item.hAlign = "RIGHT"
+            start = index
+            if index:
+                preceding = closing_text(story[index - 1])
+                if preceding and preceding.endswith(","):
+                    start -= 1
+                    align_text(story[start])
+            end = index
+            for following in story[index + 1:]:
+                text = closing_text(following)
+                if not text or text.endswith((".", "?", "!", ";")):
+                    break
+                end += 1
+                align_text(following)
+            # Keep the closing together when it fits on a fresh page.
+            for member in story[start:end]:
+                member.keepWithNext = True
+
     def markdown_image(self, image_path: Path) -> Image:
         """Size embedded Markdown images to the document's available body frame."""
         signature_layout = self._signature_layout if image_path == self._signature_asset else None
@@ -1426,6 +1473,7 @@ class PdfRenderer:
 
         flush_paragraph()
         flush_quote()
+        self.align_signature_blocks(story)
         for _ in range(extra_pages):
             story += [PageBreak(), Spacer(1, 1)]
         return story
@@ -1645,6 +1693,8 @@ def main() -> int:
         type=Path,
         help="Optional handwritten signature image used by [[signature]] tags",
     )
+    parser.add_argument("--signature-alignment", choices=("default", "right"), default="default",
+                        help="Right-align the signature, closing, and signer details")
     parser.add_argument(
         "--wordmark",
         help="Text wordmark used when no logo file is supplied",
@@ -1703,6 +1753,7 @@ def main() -> int:
         output,
         logo=args.logo,
         signature=args.signature,
+        signature_alignment=args.signature_alignment,
         wordmark=args.wordmark,
         title=args.title,
         author=args.author,

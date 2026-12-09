@@ -78,6 +78,74 @@ class SignatureSectionTests(unittest.TestCase):
                             for drawing in document[0].get_drawings()
                         ))
 
+    def test_right_alignment_moves_the_entire_closing_without_body_prose(self):
+        from reportlab.lib.enums import TA_RIGHT
+        from compiler.firstPageLayout import FirstPagePdfRenderer
+
+        with TemporaryDirectory() as temp:
+            root = Path(temp)
+            source = root / "letter.md"
+            source.write_text(
+                "Ordinary body paragraph.\n\nIn good faith,\n\n[[signature]]\n\n"
+                "Signer Name\n\nChief Compliance Officer\n\nExample Organization\n\n"
+                "## Appendix\n\nAnother body paragraph.",
+                encoding="utf-8",
+            )
+            signature = root / "signature.png"
+            ink = Image.new("RGBA", (2400, 600), (0, 0, 0, 0))
+            ImageDraw.Draw(ink).line((0, 0, 2399, 599), fill="black", width=6)
+            ink.save(signature)
+            for renderer_class in (PdfRenderer, ConfiguredPdfRenderer, FirstPagePdfRenderer):
+                with self.subTest(renderer=renderer_class.__name__):
+                    output = root / f"{renderer_class.__name__}.pdf"
+                    renderer = renderer_class(
+                        source, output, signature=signature, signature_alignment="right",
+                    )
+                    story = renderer.build_story()
+                    expected = {"In good faith,", "Signer Name", "Chief Compliance Officer",
+                                "Example Organization"}
+                    for item in story:
+                        if isinstance(item, FlowableImage):
+                            self.assertEqual(item.hAlign, "RIGHT")
+                        elif hasattr(item, "getPlainText"):
+                            text = item.getPlainText()
+                            if text in expected:
+                                self.assertEqual(item.style.alignment, TA_RIGHT)
+                                self.assertEqual(item.style.firstLineIndent, 0)
+                            elif text in {"Ordinary body paragraph.", "Another body paragraph."}:
+                                self.assertNotEqual(item.style.alignment, TA_RIGHT)
+                    renderer.build()
+                    with fitz.open(output) as document:
+                        page = document[0]
+                        right = page.rect.width - renderer.right - 6
+                        for text in expected:
+                            bounds = page.search_for(text)[0]
+                            self.assertAlmostEqual(bounds.x1, right, delta=1)
+                        images = page.get_images(full=True)
+                        self.assertEqual(len(images), 1)
+                        self.assertEqual(images[0][2:4], (2400, 600))
+                        bounds = page.get_image_rects(images[0][0])[0]
+                        self.assertGreater(bounds.x0, right - 200)
+                        self.assertAlmostEqual(bounds.width, 152, places=2)
+
+    def test_web_signature_alignment_option(self):
+        from app import app
+        client = app.test_client()
+        self.assertIn(b'name="signature_alignment"', client.get("/").data)
+        response = client.post("/render", data={
+            "markdown": "In good faith,\n\n[[signature]]\n\nSigner Name\n\nSteward",
+            "signature_alignment": "right",
+        })
+        self.assertEqual(response.status_code, 200)
+        with fitz.open(stream=response.data, filetype="pdf") as document:
+            page = document[0]
+            edges = [page.search_for(text)[0].x1 for text in
+                     ("In good faith,", "Signer Name", "Steward")]
+            self.assertAlmostEqual(max(edges), min(edges), delta=1)
+        self.assertEqual(client.post("/render", data={
+            "markdown": "Body", "signature_alignment": "invalid",
+        }).status_code, 400)
+
     def test_tag_without_upload_still_renders_a_signing_line(self):
         with TemporaryDirectory() as temp:
             root = Path(temp)
