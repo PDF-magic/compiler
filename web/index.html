@@ -397,6 +397,8 @@
             <small><code># Title</code> · <code>## Subtitle or section heading</code></small>
             <textarea id="markdown" name="markdown" placeholder="# Title&#10;&#10;## Subtitle or section heading&#10;&#10;Your document…"></textarea>
           </label>
+          <label class="check full"><input type="checkbox" name="ignore_fenced_frontmatter" value="1"> Ignore fenced frontmatter in the rendered document</label>
+          <small class="full">Skip a leading backtick-fenced metadata block (for example, title, means, date, and addressee). Other code blocks and the source Markdown remain unchanged.</small>
           <input id="edit-markdown" type="hidden" name="edit_markdown" value="0">
           <div class="full">
             <button id="insert-images" class="secondary" type="button">Insert selected images into Markdown</button>

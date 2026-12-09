@@ -35,6 +35,7 @@ from compiler.typographyRenderer import (RENDER_STYLES, PROFESSIONAL_TYPOGRAPHY,
                                  PRESENTATION_CONTROLS, PRESENTATION_TOGGLES, TypographySettings)
 from compiler.urlValidator import validate_urls
 from compiler.markdownFormatter import format_markdown
+from compiler.frontmatter import omit_fenced_frontmatter
 from compiler.wordExport import WORD_PROFILES, build_word_document
 
 app = Flask(__name__, template_folder="web", static_folder="web/static", static_url_path="/static")
@@ -268,6 +269,11 @@ def render_pdf():
     markdown, error, source_relative = submitted_markdown()
     if error:
         return jsonify({"error": error}), 400
+
+    if truthy("ignore_fenced_frontmatter"):
+        markdown = omit_fenced_frontmatter(markdown or "")
+        if not markdown.strip():
+            return jsonify({"error": "No document content remains after omitting frontmatter."}), 400
 
     output_format = request.form.get("output_format", "pdf")
     if output_format not in {"pdf", *WORD_PROFILES}:
