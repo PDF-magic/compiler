@@ -1,5 +1,5 @@
 const assert = require('node:assert/strict');
-const { exportConfiguration, importConfiguration } = require('../static/configuration.js');
+const { exportConfiguration, importConfiguration } = require('../web/static/configuration.js');
 
 function control(name, value, type = 'text', options = []) {
   return {
@@ -70,7 +70,7 @@ console.log('Configuration round-trip, preset overrides, validation, and documen
 
 // The PR #37 editor stores its layout separately from ordinary visible controls.
 {
-  const { validateLetterheadConfiguration } = require('../static/letterheadLayout.js');
+  const { validateLetterheadConfiguration } = require('../web/static/letterheadLayout.js');
   const fields = fixture();
   const layout = control('letterhead_layout', '', 'hidden');
   const enabled = control('letterhead_layout_enabled', '1', 'checkbox');
@@ -104,7 +104,7 @@ console.log('Configuration round-trip, preset overrides, validation, and documen
 }
 
 {
-  const { inheritedMetadataValues, updateMetadataHints } = require('../static/metadataInheritance.js');
+  const { inheritedMetadataValues, updateMetadataHints } = require('../web/static/metadataInheritance.js');
   const fields = new Map(Object.entries({
     document_title: { value: 'Comment letter' },
     wordmark: { value: 'BlockTransfer' },
