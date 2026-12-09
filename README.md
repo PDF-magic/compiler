@@ -120,6 +120,22 @@ _See supra note_ {ref-a}.
 
 If `ref-a` is ultimately note 7, the rendered text reads `See supra note 7.` The compiler determines numbers from real `[^key]` citations before rendering, so `{key}` does not create a footnote or change numbering and can safely appear before or after the citation. An unknown `{key}` is left visible rather than being assigned a number. The previous double-braced syntax (`{{key}}`) is no longer interpolated. References and citations inside fenced code blocks or inline code spans are shown literally and never influence footnote numbering.
 
+### Multiline footnote definitions
+
+A footnote definition may contain its text on the marker line or begin on
+the next indented line. Indent each continuation with spaces or a tab.
+Both PDF and editable Word exports join the continuation text into the
+same note.
+
+```markdown
+First claim.[^a] Second claim.[^b]
+
+[^a]:
+    First part of the citation.
+    Additional details.
+[^b]: Single-line citation.
+```
+
 ### Repeated footnote citations
 
 Under **Sections & TOC**, choose **Repeated footnote references**, or use
