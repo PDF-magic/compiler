@@ -1185,7 +1185,7 @@ class PdfRenderer:
         text = re.sub(r"(?<![\w/])_([^_\n]+)_(?![\w/])", r"<i>\1</i>", text)
         text = re.sub(
             r"@@FNCITE(\d+)@@",
-            r'<link href="#footnote-\1"><super>\1</super></link>',
+            r'<link href="#footnote-\1"><super size="60%" rise="35%">\1</super></link>',
             text,
         )
         text = re.sub(
