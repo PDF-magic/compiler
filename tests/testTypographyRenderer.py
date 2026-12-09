@@ -99,6 +99,15 @@ class TypographyRendererTests(unittest.TestCase):
             self.assertEqual(markers[1].fontSize, 16)
             self.assertEqual(markers[1].rise, 0)
             self.assertEqual(renderer.styles["FootX"].fontSize, 9)
+            note = renderer.footnote_paragraph(1)
+            self.assertEqual(note.getPlainText(), "1 Footnote text.")
+            marker = note.frags[0]
+            self.assertEqual(marker.text, "1")
+            self.assertAlmostEqual(marker.fontSize, 4.05)
+            self.assertAlmostEqual(marker.rise, 1.8)
+            self.assertEqual(note.style.leftIndent, 0)
+            self.assertEqual(note.style.firstLineIndent, 0)
+            self.assertEqual(renderer.footnote_gap(), 4)
 
     def test_blockquote_background_border_and_contrast_are_customizable(self):
         typography = TypographySettings(

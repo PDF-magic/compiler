@@ -30,6 +30,12 @@ class EndnotePlacementTests(unittest.TestCase):
 
         self.assertEqual(renderer._endnote_groups(), [(None, [1, 2])])
         self.assertLess(renderer.bottom, renderer.foot_top)
+        notes = [item for item in renderer._endnote_block()
+                 if hasattr(item, "getPlainText") and item.getPlainText() == "1 First."]
+        self.assertEqual(len(notes), 1)
+        marker = next(fragment for fragment in notes[0].frags if fragment.text == "1")
+        self.assertAlmostEqual(marker.fontSize, notes[0].style.fontSize * 0.60)
+        self.assertAlmostEqual(marker.rise, notes[0].style.fontSize * 0.35)
 
     def test_end_h1_groups_notes_by_first_citation_section(self):
         renderer = self.renderer_for(

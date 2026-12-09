@@ -527,7 +527,7 @@ class ConfiguredPdfRenderer(PdfRenderer):
                 )
                 story.append(
                     Paragraph(
-                        f'<a name="{self.note_destination(number)}"/>{number}. {text}',
+                        f'<a name="{self.note_destination(number)}"/>{self.footnote_marker(number)} {text}',
                         self.styles["FootX"],
                     )
                 )

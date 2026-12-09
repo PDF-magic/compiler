@@ -641,9 +641,9 @@ class PdfRenderer:
                 fontSize=8.8,
                 leading=9.9,
                 hyphenationLang="en_US",
-                leftIndent=0.20 * inch,
-                firstLineIndent=-0.20 * inch,
-                spaceAfter=1.8,
+                leftIndent=0,
+                firstLineIndent=0,
+                spaceAfter=4,
             )
         )
         return styles
@@ -1189,8 +1189,7 @@ class PdfRenderer:
             r"@@FNCITE(\d+)@@",
             lambda match: (
                 f'<link href="#footnote-{match[1]}">'
-                f'<super size="{self.footnote_marker_size:g}%" rise="{self.footnote_marker_rise:g}%">'
-                f'{match[1]}</super></link>'
+                f'{self.footnote_marker(int(match[1]))}</link>'
             ),
             text,
         )
@@ -1430,13 +1429,20 @@ class PdfRenderer:
             story += [PageBreak(), Spacer(1, 1)]
         return story
 
+    def footnote_marker(self, number: int) -> str:
+        """Use the same relative superscript typography for citations and note labels."""
+        return (
+            f'<super size="{self.footnote_marker_size:g}%" rise="{self.footnote_marker_rise:g}%">'
+            f"{number}</super>"
+        )
+
     def footnote_paragraph(self, number: int) -> Paragraph:
         key = self.order[number - 1]
         text, _ = self.markdown_inline(
             self.note_defs.get(key, f"Missing footnote definition for {key}."),
             False,
         )
-        paragraph = Paragraph(f"{number}. {text}", self.styles["FootX"])
+        paragraph = Paragraph(f"{self.footnote_marker(number)} {text}", self.styles["FootX"])
         paragraph.footnote_number = number
         return paragraph
 
@@ -1465,7 +1471,7 @@ class PdfRenderer:
         return remaining
 
     def footnote_gap(self) -> float:
-        return 0.02 * inch
+        return self.styles["FootX"].spaceAfter
 
     def continuation_pages_needed(self, page_refs: dict[int, list[int]], base_pages: int) -> int:
         carry: list[Paragraph] = []
@@ -1565,7 +1571,7 @@ class PdfRenderer:
                     y -= height
                     anchor_note(canvas, doc, paragraph, y + height)
                     paragraph.drawOn(canvas, doc.leftMargin, y)
-                    y -= 0.02 * inch
+                    y -= self.footnote_gap()
                     continue
 
                 pieces = paragraph.split(self.max_foot_width, available)

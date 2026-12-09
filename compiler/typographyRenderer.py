@@ -94,7 +94,7 @@ PRESENTATION_CONTROLS = {
     'quote_right_indent': {"label": 'Quotation right indent (pt)', "min": 0, "max": 144, "step": '0.01', "group": 'Quotations'},
     'quote_space_before': {"label": 'Quotation spacing before (pt)', "min": 0, "max": 48, "step": '0.1', "group": 'Quotations'},
     'quote_space_after': {"label": 'Quotation spacing after (pt)', "min": 0, "max": 48, "step": '0.1', "group": 'Quotations'},
-    'footnote_marker_size': {"label": 'Citation marker size (%)', "min": 30, "max": 100, "step": '1', "group": 'Footnotes'},
+    'footnote_marker_size': {"label": 'Footnote marker size (%)', "min": 30, "max": 100, "step": '1', "group": 'Footnotes'},
     'footnote_marker_rise': {"label": 'Superscript rise (%)', "min": 0, "max": 60, "step": '1', "group": 'Footnotes'},
     'footnote_line_spacing': {"label": 'Footnote line spacing', "min": 1, "max": 3, "step": '0.025', "group": 'Footnotes'},
     'footnote_space_after': {"label": 'Footnote spacing (pt)', "min": 0, "max": 24, "step": '0.1', "group": 'Footnotes'},
@@ -141,7 +141,7 @@ class TypographySettings:
     footnote_marker_size: float = PdfRenderer.footnote_marker_size
     footnote_marker_rise: float = PdfRenderer.footnote_marker_rise
     footnote_line_spacing: float = 1.125
-    footnote_space_after: float = 1.8
+    footnote_space_after: float = 4
     footnote_reserve: float = 3.05
     footnote_bottom_margin: float = 0.24
     page_number_bottom_offset: float = 0.14
