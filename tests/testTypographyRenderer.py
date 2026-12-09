@@ -81,6 +81,7 @@ class TypographyRendererTests(unittest.TestCase):
             defaults = TypographySettings.for_style(preset)
             self.assertEqual(defaults.footnote_marker_size, 60)
             self.assertEqual(defaults.footnote_marker_rise, 35)
+            self.assertTrue(defaults.mute_footnote_markers)
 
         with TemporaryDirectory() as temp:
             renderer = self._renderer(
@@ -99,6 +100,32 @@ class TypographyRendererTests(unittest.TestCase):
             self.assertEqual(markers[1].fontSize, 16)
             self.assertEqual(markers[1].rise, 0)
             self.assertEqual(renderer.styles["FootX"].fontSize, 9)
+            note = renderer.footnote_paragraph(1)
+            self.assertEqual(note.getPlainText(), "1 Footnote text.")
+            marker = note.frags[0]
+            self.assertEqual(marker.text, "1")
+            self.assertAlmostEqual(marker.fontSize, 4.05)
+            self.assertAlmostEqual(marker.rise, 1.8)
+            self.assertEqual(note.style.leftIndent, 0)
+            self.assertEqual(note.style.firstLineIndent, 0)
+            self.assertEqual(renderer.footnote_gap(), 4)
+
+    def test_muted_footnote_markers_can_inherit_text_color(self):
+        from reportlab.platypus import Paragraph
+
+        for muted in (True, False):
+            with self.subTest(muted=muted), TemporaryDirectory() as temp:
+                renderer = self._renderer(Path(temp), TypographySettings(mute_footnote_markers=muted))
+                rendered, _ = renderer.markdown_inline("Body.[^1] See note {1}.")
+                body = Paragraph(rendered, renderer.styles["BodyX"])
+                markers = [fragment for fragment in body.frags if fragment.text == "1"]
+                note = renderer.footnote_paragraph(1)
+                expected = colors.HexColor("#666666") if muted else renderer.styles["BodyX"].textColor
+                self.assertEqual(markers[0].textColor, expected)
+                self.assertEqual(markers[1].textColor, renderer.styles["BodyX"].textColor)
+                expected_note = colors.HexColor("#666666") if muted else note.style.textColor
+                self.assertEqual(note.frags[0].textColor, expected_note)
+                self.assertEqual(note.frags[-1].textColor, note.style.textColor)
 
     def test_blockquote_background_border_and_contrast_are_customizable(self):
         typography = TypographySettings(

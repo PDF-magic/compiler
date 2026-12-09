@@ -75,7 +75,7 @@ class InlineCodeTests(unittest.TestCase):
             '<font name="Courier">file_[^ghost]_{{real}}.md</font>',
             markup,
         )
-        self.assertIn('<link href="#footnote-1"><super size="60%" rise="35%">1</super></link>', markup)
+        self.assertIn('<link href="#footnote-1"><super size="60%" rise="35%"><font color="#666666">1</font></super></link>', markup)
         footnote = renderer.footnote_paragraph(1)
         self.assertIn("file_[^ghost]_{{real}}.md", footnote.getPlainText())
         self.assertIn("Courier", {frag.fontName for frag in footnote.frags})

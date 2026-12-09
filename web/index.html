@@ -501,7 +501,7 @@
                      min="{{ control.min }}" max="{{ control.max }}" step="{{ control.step }}" required>
             </label>
             {% endfor %}
-            {% for name in ["auto_size_footnote_area","bottom_align_footnotes"] %}
+            {% for name in ["mute_footnote_markers","auto_size_footnote_area","bottom_align_footnotes"] %}
             <input type="hidden" name="{{ name }}" value="0">
             <label class="check"><input type="checkbox" name="{{ name }}" value="1"
                 {% if typography_defaults|attr(name) %}checked{% endif %}> {{ presentation_toggles[name] }}</label>

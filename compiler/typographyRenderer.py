@@ -59,6 +59,7 @@ PROFESSIONAL_TYPOGRAPHY = {
     'quote_space_before': 8,
     'quote_space_after': 8,
     'footnote_marker_size': PdfRenderer.footnote_marker_size,
+    'mute_footnote_markers': True,
     'footnote_marker_rise': PdfRenderer.footnote_marker_rise,
     'footnote_line_spacing': 1.2,
     'footnote_space_after': 4,
@@ -94,7 +95,7 @@ PRESENTATION_CONTROLS = {
     'quote_right_indent': {"label": 'Quotation right indent (pt)', "min": 0, "max": 144, "step": '0.01', "group": 'Quotations'},
     'quote_space_before': {"label": 'Quotation spacing before (pt)', "min": 0, "max": 48, "step": '0.1', "group": 'Quotations'},
     'quote_space_after': {"label": 'Quotation spacing after (pt)', "min": 0, "max": 48, "step": '0.1', "group": 'Quotations'},
-    'footnote_marker_size': {"label": 'Citation marker size (%)', "min": 30, "max": 100, "step": '1', "group": 'Footnotes'},
+    'footnote_marker_size': {"label": 'Footnote marker size (%)', "min": 30, "max": 100, "step": '1', "group": 'Footnotes'},
     'footnote_marker_rise': {"label": 'Superscript rise (%)', "min": 0, "max": 60, "step": '1', "group": 'Footnotes'},
     'footnote_line_spacing': {"label": 'Footnote line spacing', "min": 1, "max": 3, "step": '0.025', "group": 'Footnotes'},
     'footnote_space_after': {"label": 'Footnote spacing (pt)', "min": 0, "max": 24, "step": '0.1', "group": 'Footnotes'},
@@ -107,6 +108,7 @@ PRESENTATION_TOGGLES = {
     'indent_opening_paragraphs': 'Indent opening paragraphs',
     'keep_headings_with_text': 'Keep headings with following text',
     'deep_heading_italic': 'Italicize deep headings',
+    'mute_footnote_markers': 'Use muted gray footnote numerals',
     'auto_size_footnote_area': 'Reduce footnote reserve for short note sets on each page',
     'bottom_align_footnotes': 'Align footnotes to the bottom margin',
     'full_page_without_notes': 'Use full page height when there are no page footnotes',
@@ -140,8 +142,9 @@ class TypographySettings:
     quote_space_after: float = 20
     footnote_marker_size: float = PdfRenderer.footnote_marker_size
     footnote_marker_rise: float = PdfRenderer.footnote_marker_rise
+    mute_footnote_markers: bool = PdfRenderer.mute_footnote_markers
     footnote_line_spacing: float = 1.125
-    footnote_space_after: float = 1.8
+    footnote_space_after: float = 4
     footnote_reserve: float = 3.05
     footnote_bottom_margin: float = 0.24
     page_number_bottom_offset: float = 0.14
@@ -287,6 +290,7 @@ class TypographyPdfRenderer(ConfiguredPdfRenderer):
         self.typography = typography or TypographySettings()
         self.footnote_marker_size = self.typography.footnote_marker_size
         self.footnote_marker_rise = self.typography.footnote_marker_rise
+        self.mute_footnote_markers = self.typography.mute_footnote_markers
         super().__init__(*args, **kwargs)
         typography = self.typography
         self.left = typography.left_margin * inch
