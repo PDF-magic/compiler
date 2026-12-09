@@ -156,6 +156,10 @@
     }
     input:focus, select:focus, textarea:focus { outline: 2px solid var(--focus); outline-offset: 1px; border-color: transparent; }
     textarea { min-height: 92px; resize: vertical; }
+    .attached-images { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+    .attached-images:empty { display: none; }
+    .attached-images li { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 12px; overflow-wrap: anywhere; }
+    .attached-images button { padding: 3px 8px; font-size: 12px; flex: 0 0 auto; }
     #markdown { min-height: 180px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px; }
     small { color: var(--subtle); font-weight: 400; line-height: 1.4; }
     .check { display: flex; align-items: center; gap: 8px; font-weight: 600; }
@@ -382,10 +386,13 @@
             </select>
             <small>Applies to PDF exports only. PDF/A-4 needs pikepdf and veraPDF on the server; archival output is returned only after validation.</small>
           </label>
-          <label>Image files
-            <input id="inline-images" type="file" name="inline_images" accept="image/png,image/jpeg,image/gif,image/webp,image/bmp,image/tiff" multiple>
-            <small>Attach image files individually or use the document folder picker.</small>
-          </label>
+          <div>
+            <label>Image files
+              <input id="inline-images" type="file" name="inline_images" accept="image/png,image/jpeg,image/gif,image/webp,image/bmp,image/tiff" multiple>
+              <small>Selections accumulate. Choose the same filename again to replace it, or remove an attachment below.</small>
+            </label>
+            <ul id="attached-images" class="attached-images" aria-label="Attached images"></ul>
+          </div>
           <label class="full">Or paste / edit Markdown
             <small><code># Title</code> · <code>## Subtitle or section heading</code></small>
             <textarea id="markdown" name="markdown" placeholder="# Title&#10;&#10;## Subtitle or section heading&#10;&#10;Your document…"></textarea>
@@ -881,6 +888,7 @@
 </aside>
 <a class="bug-report" href="https://github.com/JFWooten4/PDF-compiler/issues" target="_blank" rel="noopener noreferrer" aria-label="Report a bug on GitHub">🐛 Report a bug</a>
 <script src="/static/markdownDownload.js"></script>
+<script src="/static/imageAttachments.js"></script>
 <script>
   const themeToggle = document.getElementById('theme-toggle');
 
@@ -979,6 +987,40 @@
   const markdownEditor = document.getElementById('markdown');
   const editMarkdown = document.getElementById('edit-markdown');
   const imageStatus = document.getElementById('image-upload-status');
+  const attachedImageList = document.getElementById('attached-images');
+  const imageAttachments = window.PdfImageAttachments.createImageAttachments();
+
+  function refreshImageAttachments() {
+    attachedImageList.replaceChildren();
+    for (const { name } of imageAttachments.all()) {
+      const item = document.createElement('li');
+      const label = document.createElement('span');
+      label.textContent = name;
+      const remove = document.createElement('button');
+      remove.type = 'button';
+      remove.className = 'secondary';
+      remove.textContent = 'Remove';
+      remove.setAttribute('aria-label', 'Remove ' + name);
+      remove.addEventListener('click', () => {
+        imageAttachments.remove(name);
+        refreshImageAttachments();
+        invalidateCompilation();
+      });
+      item.append(label, remove);
+      attachedImageList.append(item);
+    }
+    const count = imageAttachments.all().length;
+    imageStatus.textContent = count + ' image(s) attached. Insert selected images adds references for the latest selection.';
+  }
+
+  inlineImages.addEventListener('change', () => {
+    if (!inlineImages.files.length) return;
+    imageAttachments.add(inlineImages.files);
+    // Permit selecting the very same filename again, without losing earlier files.
+    inlineImages.value = '';
+    refreshImageAttachments();
+    invalidateCompilation();
+  });
 
   // Folder and single Markdown uploads are mutually exclusive.
   sourceFile.addEventListener('change', () => {
@@ -997,7 +1039,7 @@
   markdownEditor.addEventListener('input', () => { editMarkdown.value = '1'; });
 
   document.getElementById('insert-images').addEventListener('click', async () => {
-    const images = Array.from(inlineImages.files);
+    const images = imageAttachments.selected();
     if (!images.length) {
       imageStatus.textContent = 'Select one or more image files first.';
       return;
@@ -1040,6 +1082,7 @@
     for (const file of documentFolder.files) {
       data.append('document_files', file, file.webkitRelativePath || file.name);
     }
+    imageAttachments.appendTo(data);
     return data;
   }
 
