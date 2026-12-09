@@ -362,11 +362,10 @@ def render_pdf():
             latest_commit = request.form.get("latest_commit", "").strip() if draft_footer else ""
             if draft_footer and not latest_commit:
                 repository = request.form.get("source_repository", "").strip()
-                if not repository:
-                    raise ValueError("Enter a commit SHA or a public GitHub repository for the draft footer.")
-                latest_commit = latest_public_github_commit(
-                    repository, request.form.get("source_path", "").strip()
-                )
+                if repository:
+                    latest_commit = latest_public_github_commit(
+                        repository, request.form.get("source_path", "").strip()
+                    )
             letterhead_layout = parse_letterhead_layout(request.form.get("letterhead_layout", ""))
             settings = LetterSettings(
                 show_date=truthy("show_date"),
