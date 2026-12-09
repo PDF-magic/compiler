@@ -787,6 +787,7 @@ class ConfiguredPdfRenderer(PdfRenderer):
 
         flush_paragraph()
         flush_quote()
+        self.align_signature_blocks(story)
         for _ in range(extra_pages):
             story.extend([PageBreak(), Spacer(1, 1)])
         story.extend(self._endnote_block())

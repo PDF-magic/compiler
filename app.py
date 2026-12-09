@@ -472,6 +472,7 @@ def render_pdf():
                 typography=typography,
                 logo=logo,
                 signature=signature,
+                signature_alignment=request.form.get("signature_alignment", "default"),
                 wordmark=request.form.get("wordmark", "").strip() or None,
                 visible_document_title=request.form.get("document_title", "").strip() or None,
                 letterhead_layout=letterhead_layout,
