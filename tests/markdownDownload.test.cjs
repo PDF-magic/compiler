@@ -1,14 +1,14 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const { filenameFromDisposition, downloadFormattedMarkdown } = require('../static/markdownDownload.js');
+const { filenameFromDisposition, downloadFormattedMarkdown } = require('../web/static/markdownDownload.js');
 
 async function run() {
   assert.equal(filenameFromDisposition('attachment; filename="my-report-formatted.md"'), 'my-report-formatted.md');
   assert.equal(filenameFromDisposition('attachment; filename=report-formatted.markdown'), 'report-formatted.markdown');
   assert.equal(filenameFromDisposition(null), 'document-formatted.md');
 
-  const html = fs.readFileSync(path.join(__dirname, '../templates/index.html'), 'utf8');
+  const html = fs.readFileSync(path.join(__dirname, '../web/index.html'), 'utf8');
   assert.match(html, /id="download-formatted-markdown" type="checkbox"/);
   assert.doesNotMatch(html, /id="download-formatted-markdown"[^>]*\bchecked\b/);
   assert.match(html, /if \(formattedMarkdownOption.checked\) \{/);
@@ -67,4 +67,77 @@ async function run() {
   await assert.rejects(downloadFormattedMarkdown(formData, wrongTypeDependencies), /did not return a Markdown file/);
   console.log('Optional Markdown download, separate filename, and PDF-first sequencing passed.');
 }
-run().catch(error => { console.error(error); process.exitCode = 1; });
+async function testCompileErrorNotification() {
+  const vm = require('node:vm');
+  const html = fs.readFileSync(path.join(__dirname, '../web/index.html'), 'utf8');
+  assert.match(html, /id="compile-error" class="compile-error" hidden/);
+  assert.match(html, /role="alert" aria-atomic="true"/);
+  assert.match(html, /id="dismiss-compile-error" type="button" aria-label="Dismiss compilation error"/);
+  assert.match(html, /\.compile-error\s*\{[\s\S]*?position: fixed;[\s\S]*?bottom: 16px;/);
+  const start = html.indexOf('  function clearCompileError()');
+  const end = html.indexOf("  outputFormat.addEventListener('change'", start);
+  assert.ok(start >= 0 && end > start);
+  const compileError = { hidden: true };
+  const compileErrorMessage = { textContent: '' };
+  const compileStatus = { textContent: '' };
+  const callbacks = {};
+  const renderButton = { disabled: false, classList: { add() {}, remove() {} } };
+  const form = { elements: [], addEventListener(type, handler, capture) {
+    assert.equal(capture, true);
+    callbacks[type] = handler;
+  } };
+  const context = vm.createContext({
+    compileError, compileErrorMessage, compileStatus, renderButton, form,
+    compileVersion: 0, preparedPdf: null, compileRequest: undefined,
+    AbortController, hasDocument: () => true, isWord: () => false,
+    documentFormData: () => ({}),
+    document: { getElementById: id => {
+      assert.equal(id, 'dismiss-compile-error');
+      return { addEventListener: (type, handler) => { callbacks[type] = handler; } };
+    } },
+    URL: { createObjectURL: () => 'blob:pdf', revokeObjectURL() {} },
+  });
+  vm.runInContext(html.slice(start, end), context);
+  const runCompile = () => vm.runInContext('prepareCompilation()', context);
+  context.fetch = async () => ({ ok: false, json: async () => ({ error: '<server error>' }) });
+  await runCompile();
+  assert.equal(compileError.hidden, false);
+  assert.equal(compileErrorMessage.textContent, '<server error>');
+  assert.equal(compileStatus.textContent, '<server error>');
+  assert.equal(renderButton.disabled, false);
+  callbacks.click();
+  assert.equal(compileError.hidden, true);
+  assert.equal(compileErrorMessage.textContent, '');
+  context.fetch = async () => { throw new Error('Network unavailable'); };
+  await runCompile();
+  assert.equal(compileErrorMessage.textContent, 'Network unavailable');
+  const invalid = { willValidate: true, validity: { valid: false }, name: 'commit',
+    closest: () => null, getAttribute: () => null };
+  form.elements.push(invalid);
+  callbacks.invalid({ target: invalid });
+  assert.equal(compileErrorMessage.textContent, 'Check commit before compiling.');
+  await runCompile();
+  assert.equal(compileError.hidden, false);
+  form.elements.length = 0;
+  context.fetch = async () => ({ ok: true, headers: { get: () => 'text/html' } });
+  await runCompile();
+  assert.match(compileErrorMessage.textContent, /did not return the selected format/);
+  context.fetch = async () => ({ ok: true, headers: { get: () => 'application/pdf' }, blob: async () => 'pdf' });
+  await runCompile();
+  assert.equal(compileError.hidden, true);
+  assert.equal(context.preparedPdf, 'blob:pdf');
+  vm.runInContext('invalidateCompilation()', context);
+  assert.equal(compileError.hidden, true);
+  assert.equal(context.preparedPdf, null);
+  // A stale, aborted request must not resurrect a dismissed error.
+  let reject;
+  context.fetch = () => new Promise((resolve, rejectRequest) => { reject = rejectRequest; });
+  const pending = runCompile();
+  vm.runInContext('invalidateCompilation()', context);
+  reject(new Error('Aborted'));
+  await pending;
+  assert.equal(compileError.hidden, true);
+  console.log('Compilation error notification, dismissal, validation, retries, and cancellation passed.');
+}
+
+run().then(testCompileErrorNotification).catch(error => { console.error(error); process.exitCode = 1; });

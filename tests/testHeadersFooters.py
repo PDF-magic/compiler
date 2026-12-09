@@ -24,8 +24,10 @@ class HeaderFooterSettingsTests(unittest.TestCase):
 
     def test_draft_footer_is_opt_in_and_checks_commit(self):
         self.assertFalse(LetterSettings().draft_footer)
+        self.assertEqual(LetterSettings(draft_footer=True).latest_commit, "")
+        self.assertEqual(LetterSettings(draft_footer=True, draft_reference="rev 2").draft_reference, "rev 2")
         with self.assertRaisesRegex(ValueError, "Git commit SHA"):
-            LetterSettings(draft_footer=True, draft_reference="rev 2")
+            LetterSettings(draft_footer=True, latest_commit="invalid")
         with self.assertRaisesRegex(ValueError, "64 characters"):
             LetterSettings(draft_footer=True, draft_reference="x" * 65, latest_commit="a" * 40)
 
@@ -80,12 +82,36 @@ class HeaderFooterSettingsTests(unittest.TestCase):
         with pymupdf.open(stream=response.data, filetype="pdf") as document:
             self.assertIn(sha, document[0].get_text())
 
-    def test_draft_footer_rejects_invalid_hash_or_missing_revision(self):
+    def test_draft_footer_without_commit_renders_optional_reference(self):
+        from app import app
+        client = app.test_client()
+        for metadata in ({}, {"draft_reference": "revision 1"}):
+            with self.subTest(metadata=metadata), patch("app.urlopen") as mocked_open:
+                response = client.post("/render", data={
+                    "markdown": "Body text.\n\n" * 150,
+                    "draft_footer": "on",
+                    "page_number_style": "page_number_of_total",
+                    **metadata,
+                })
+                self.assertEqual(response.status_code, 200, response.data[:400])
+                mocked_open.assert_not_called()
+                with pymupdf.open(stream=response.data, filetype="pdf") as document:
+                    self.assertGreater(len(document), 1)
+                    for index, page in enumerate(document):
+                        text = page.get_text()
+                        self.assertIn("DRAFT", text)
+                        if metadata:
+                            self.assertIn("Ref: revision 1", text)
+                        else:
+                            self.assertNotIn("Ref:", text)
+                        self.assertNotIn("Commit:", text)
+                        self.assertIn(f"Page {index + 1} of {len(document)}", text)
+
+    def test_draft_footer_rejects_invalid_hash_or_repository(self):
         from app import app
         client = app.test_client()
         for payload in (
             {"latest_commit": "not-a-commit"},
-            {"draft_reference": "revision 1"},
             {"source_repository": "https://bad.example/internal"},
         ):
             response = client.post("/render", data={

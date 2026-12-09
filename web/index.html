@@ -212,6 +212,33 @@
     #render-button { background: var(--surface-subtle); color: var(--muted); opacity: 1; }
     #render-button.ready { background: #2E732E; color: white; }
     #compile-status { margin: 12px 0 0; color: var(--muted); font-size: 13px; }
+    .compile-error {
+      position: fixed;
+      left: 16px;
+      bottom: 16px;
+      z-index: 20;
+      display: flex;
+      align-items: flex-start;
+      gap: 12px;
+      width: max-content;
+      max-width: min(420px, calc(100% - 180px));
+      max-height: 35vh;
+      overflow: auto;
+      padding: 12px 14px;
+      border: 1px solid var(--error);
+      border-radius: 10px;
+      background: var(--error-bg);
+      color: var(--error);
+      box-shadow: 0 5px 16px var(--shadow);
+      font-size: 13px;
+      overflow-wrap: anywhere;
+    }
+    .compile-error[hidden] { display: none; }
+    .compile-error strong { display: block; margin-bottom: 4px; }
+    .compile-error button { flex: 0 0 auto; padding: 0 4px; background: transparent; color: inherit; font-size: 18px; line-height: 1; }
+    @media (max-width: 720px) {
+      .compile-error { left: 10px; bottom: 56px; max-width: calc(100% - 20px); }
+    }
     .secondary { border-color: var(--border); background: var(--surface); color: var(--text); }
     .theme-toggle { flex: 0 0 auto; padding: 8px 10px; border-color: var(--border); background: var(--surface); color: var(--text); box-shadow: 0 3px 10px var(--shadow); }
     .next-action[hidden] { display: none; }
@@ -732,18 +759,18 @@
             <small>Total-page formats include footnote continuation pages.</small>
           </label>
           <label class="check full"><input type="checkbox" name="draft_footer"> Add DRAFT footer watermark</label>
-          <div class="full"><small>Optional, and off by default. Adds a subtle draft reference and source Git commit to every page, including footnote continuation pages.</small></div>
+          <div class="full"><small>Optional, and off by default. Adds DRAFT to every page, including footnote continuation pages. Reference and source commit details are optional.</small></div>
           <label>Draft reference
             <input name="draft_reference" maxlength="64" placeholder="S7-2026-25 — revision 2">
             <small>Optional identifier displayed after DRAFT.</small>
           </label>
           <label>Latest source commit SHA
             <input name="latest_commit" pattern="[0-9a-fA-F]{7,64}" maxlength="64" placeholder="Paste the commit SHA or look it up below" spellcheck="false">
-            <small>For private repositories, paste the commit. A supplied SHA takes precedence over GitHub lookup.</small>
+            <small>Optional. For private repositories, paste the commit. A supplied SHA takes precedence over GitHub lookup.</small>
           </label>
           <label>Public GitHub repository
             <input name="source_repository" placeholder="owner/repository" spellcheck="false">
-            <small>When the SHA is blank, look up the latest commit on the default branch.</small>
+            <small>Optional. When supplied and the SHA is blank, look up the latest commit on the default branch.</small>
           </label>
           <label>Source file path (optional)
             <input name="source_path" placeholder="docs/letter.md" spellcheck="false">
@@ -855,6 +882,10 @@
     </div>
   </form>
 </main>
+<aside id="compile-error" class="compile-error" hidden>
+  <div role="alert" aria-atomic="true"><strong>Compilation failed</strong><span id="compile-error-message"></span></div>
+  <button id="dismiss-compile-error" type="button" aria-label="Dismiss compilation error">×</button>
+</aside>
 <a class="bug-report" href="https://github.com/JFWooten4/PDF-compiler/issues" target="_blank" rel="noopener noreferrer" aria-label="Report a bug on GitHub">🐛 Report a bug</a>
 <script src="/static/markdownDownload.js"></script>
 <script src="/static/imageAttachments.js"></script>
@@ -944,6 +975,8 @@
   const renderButton = document.getElementById('render-button');
   let currentStep = 0;
   const compileStatus = document.getElementById('compile-status');
+  const compileError = document.getElementById('compile-error');
+  const compileErrorMessage = document.getElementById('compile-error-message');
   let preparedPdf = null;
   let compileVersion = 0;
   let compileRequest;
@@ -1058,7 +1091,30 @@
       || Array.from(documentFolder.files).some(file => /\.(md|markdown)$/i.test(file.name)));
   }
 
+  function clearCompileError() {
+    compileError.hidden = true;
+    compileErrorMessage.textContent = '';
+  }
+
+  function showCompileError(message) {
+    const detail = message || 'Compilation failed. Check your document and settings.';
+    compileStatus.textContent = detail;
+    compileError.hidden = false;
+    compileErrorMessage.textContent = detail;
+  }
+
+  function invalidControlMessage(control) {
+    return `Check ${control.closest('label')?.firstChild.textContent.trim() || control.getAttribute('aria-label') || control.name} before compiling.`;
+  }
+
+  document.getElementById('dismiss-compile-error').addEventListener('click', clearCompileError);
+  form.addEventListener('invalid', event => {
+    const invalid = [...form.elements].find(control => control.willValidate && !control.validity.valid);
+    showCompileError(invalidControlMessage(invalid || event.target));
+  }, true);
+
   function invalidateCompilation() {
+    clearCompileError();
     compileVersion += 1;
     compileRequest?.abort();
     if (preparedPdf) URL.revokeObjectURL(preparedPdf);
@@ -1072,13 +1128,14 @@
 
   async function prepareCompilation() {
     if (preparedPdf) return;
+    clearCompileError();
     if (!hasDocument()) {
-      compileStatus.textContent = 'Upload a Markdown file or paste text in Document.';
+      showCompileError('Upload a Markdown file or paste text in Document.');
       return;
     }
     const invalid = [...form.elements].find(control => control.willValidate && !control.validity.valid);
     if (invalid) {
-      compileStatus.textContent = `Check ${invalid.closest('label')?.firstChild.textContent.trim() || invalid.getAttribute('aria-label') || invalid.name} before compiling.`;
+      showCompileError(invalidControlMessage(invalid));
       return;
     }
     const version = compileVersion;
@@ -1105,7 +1162,7 @@
       compileStatus.textContent = isWord() ? 'Word document compiled. Click Export Word to download again.' : 'PDF compiled. Click Compile PDF to reopen it.';
     } catch (error) {
       if (version !== compileVersion || request.signal.aborted) return;
-      compileStatus.textContent = error.message;
+      showCompileError(error.message);
     } finally {
       if (version === compileVersion) renderButton.disabled = !hasDocument();
     }
