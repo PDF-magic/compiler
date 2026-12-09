@@ -12,6 +12,58 @@ from compiler.typographyRenderer import TypographySettings
 
 
 class RenderStyleTests(unittest.TestCase):
+    def test_page_footnote_defaults_are_compact_and_bottom_aligned(self):
+        for style in ("classic", "professional"):
+            settings = TypographySettings.for_style(style)
+            self.assertTrue(settings.auto_size_footnote_area)
+            self.assertTrue(settings.bottom_align_footnotes)
+            self.assertTrue(settings.full_page_without_notes)
+
+    def test_short_notes_and_note_free_pages_reclaim_body_space(self):
+        paragraphs = "\n\n".join(f"Body paragraph {n:02d}." for n in range(26))
+        markdown = (
+            "First citation.[^short]\n\n" + paragraphs
+            + "\n\n[[pagebreak]]\n\n" + paragraphs
+            + "\n\n[^short]: SHORT NOTE SENTINEL."
+        )
+        response = app.test_client().post("/render", data={
+            "markdown": markdown, "page_number_style": "page_number_of_total",
+        })
+        self.assertEqual(response.status_code, 200, response.data[:400])
+        with pymupdf.open(stream=response.data, filetype="pdf") as pdf:
+            self.assertEqual(len(pdf), 2)
+            for page in pdf:
+                self.assertIn("Body paragraph 25.", page.get_text())
+            note = pdf[0].search_for("SHORT NOTE SENTINEL.")[0]
+            body = pdf[0].search_for("Body paragraph 25.")[0]
+            self.assertGreater(note.y0, pdf[0].rect.height - 90)
+            self.assertLess(body.y1, note.y0)
+            self.assertNotIn("SHORT NOTE SENTINEL.", pdf[1].get_text())
+            self.assertGreater(pdf[1].search_for("Body paragraph 25.")[0].y0,
+                               pdf[1].rect.height * 0.65)
+
+    def test_carried_notes_reserve_space_only_where_present(self):
+        note = ("Carryover note phrase. " * 140) + "FINAL CARRY SENTINEL."
+        paragraphs = "\n\n".join(f"Unencumbered body {n:02d}." for n in range(26))
+        markdown = (
+            "First citation.[^long]\n\n[[pagebreak]]\n\nSecond page body."
+            "\n\n[[pagebreak]]\n\n" + paragraphs + "\n\n[^long]: " + note
+        )
+        response = app.test_client().post("/render", data={
+            "markdown": markdown, "page_number_style": "page_number_of_total",
+        })
+        self.assertEqual(response.status_code, 200, response.data[:400])
+        with pymupdf.open(stream=response.data, filetype="pdf") as pdf:
+            self.assertEqual(len(pdf), 3)
+            self.assertIn("Carryover note phrase.", pdf[0].get_text())
+            self.assertIn("FINAL CARRY SENTINEL.", pdf[1].get_text())
+            self.assertGreater(pdf[1].search_for("FINAL CARRY SENTINEL.")[0].y0,
+                               pdf[1].rect.height - 90)
+            self.assertNotIn("Carryover note phrase.", pdf[2].get_text())
+            self.assertIn("Unencumbered body 25.", pdf[2].get_text())
+            for index, page in enumerate(pdf):
+                self.assertIn(f"Page {index + 1} of {len(pdf)}", page.get_text())
+
     def test_unknown_style_is_rejected(self):
         response = app.test_client().post('/render', data={
             'markdown': 'A short letter.', 'render_style': 'unknown',

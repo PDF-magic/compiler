@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from pathlib import Path
 import re
 import math
 
@@ -11,7 +12,7 @@ from reportlab.lib.enums import TA_JUSTIFY
 from reportlab.lib.styles import ParagraphStyle
 from reportlab.lib.units import inch
 from reportlab.platypus import PageBreak, Spacer, Table, TableStyle
-from compiler.emojiRenderer import EmojiParagraph as Paragraph
+from compiler.emojiRenderer import EmojiParagraph as Paragraph, render_with_emoji_style
 
 from compiler.configuredRenderer import ConfiguredPdfRenderer, format_header_date, format_page_number
 from pdfCompiler import ADMONITION_DEFAULT_COLORS, ADMONITION_TYPES
@@ -102,7 +103,7 @@ PRESENTATION_TOGGLES = {
     'indent_opening_paragraphs': 'Indent opening paragraphs',
     'keep_headings_with_text': 'Keep headings with following text',
     'deep_heading_italic': 'Italicize deep headings',
-    'auto_size_footnote_area': 'Reduce footnote reserve for short note sets',
+    'auto_size_footnote_area': 'Reduce footnote reserve for short note sets on each page',
     'bottom_align_footnotes': 'Align footnotes to the bottom margin',
     'full_page_without_notes': 'Use full page height when there are no page footnotes',
     'plain_quotations': 'Plain quotations (no background or accent)',
@@ -141,9 +142,9 @@ class TypographySettings:
     indent_opening_paragraphs: bool = True
     keep_headings_with_text: bool = False
     deep_heading_italic: bool = False
-    auto_size_footnote_area: bool = False
-    bottom_align_footnotes: bool = False
-    full_page_without_notes: bool = False
+    auto_size_footnote_area: bool = True
+    bottom_align_footnotes: bool = True
+    full_page_without_notes: bool = True
     plain_quotations: bool = False
     body_alignment: str = "left"
     body_font_size: float = 12.0
@@ -286,19 +287,21 @@ class TypographyPdfRenderer(ConfiguredPdfRenderer):
         self.bottom = typography.bottom_margin * inch
         self.foot_top = typography.footnote_reserve * inch
         self.max_foot_width = self.page_width - self.left - self.right
+        self._normal_page_bottom = max(typography.no_notes_bottom_margin * inch,
+                                       self.footnote_bottom_guard())
+        self._page_bottoms = None
+        self._default_page_bottom = self._normal_page_bottom
+        self._adaptive_page_footnotes = bool(
+            self.order and self.letter_settings.footnote_placement == "page"
+            and (typography.auto_size_footnote_area or typography.full_page_without_notes)
+        )
         if self.order and self.letter_settings.footnote_placement == "page":
-            if typography.auto_size_footnote_area:
-                note_height = sum(
-                    self.footnote_paragraph(number).wrap(self.max_foot_width, self.page_height)[1]
-                    + self.footnote_gap()
-                    for number in range(1, len(self.order) + 1)
-                )
-                self.foot_top = min(self.foot_top, note_height + self.footnote_bottom_guard() - 0.22 * inch + 8)
-            # Keep body text clear of the footnote rule even with a custom reserve.
+            # Keep the full configured capacity for overflowing notes and image
+            # sizing; actual body frames are compacted during pagination.
             self.bottom = max(self.bottom if not typography.auto_size_footnote_area else 0,
-                              self.foot_top + 0.30 * inch)
+                              self.foot_top + 0.30 * inch, self._normal_page_bottom)
         elif typography.full_page_without_notes or self.letter_settings.footnote_placement != "page":
-            self.bottom = typography.no_notes_bottom_margin * inch
+            self.bottom = self._normal_page_bottom
         self.max_foot_height = self.foot_top + 0.22 * inch - self.footnote_bottom_guard()
         if (self.order and self.letter_settings.footnote_placement == "page"
                 and self.max_foot_height < typography.footnote_font_size * typography.footnote_line_spacing + self.footnote_gap()):
@@ -316,10 +319,110 @@ class TypographyPdfRenderer(ConfiguredPdfRenderer):
 
     def footnote_rule_y(self, items) -> float:
         maximum = super().footnote_rule_y(items)
-        if not self.typography.bottom_align_footnotes:
+        if not (self.typography.bottom_align_footnotes or self.typography.auto_size_footnote_area):
             return maximum
         height = sum(item.wrap(self.max_foot_width, self.page_height)[1] + self.footnote_gap() for item in items)
-        return min(maximum, self.footnote_bottom_guard() + height + 0.08 * inch)
+        compact = self.footnote_bottom_guard() + height + 0.08 * inch
+        if not self.typography.bottom_align_footnotes:
+            compact = max(compact, self._normal_page_bottom)
+        return min(maximum, compact)
+
+    def document(self, path: Path):
+        doc = super().document(path)
+        if self._page_bottoms is not None:
+            doc.page_bottoms = self._page_bottoms
+            doc.default_page_bottom = self._default_page_bottom
+        return doc
+
+    def _page_footnote_reservations(self, page_refs, page_count):
+        """Measure each page's notes, including any carried from the preceding page."""
+        required = {}
+        carry = []
+        page = 1
+        while page <= page_count or carry:
+            if page > page_count + 30:
+                raise RuntimeError("Footnote continuation required more than 30 pages")
+            items = carry + [self.footnote_paragraph(n) for n in page_refs.get(page, [])]
+            if items:
+                required[page] = (
+                    max(self._normal_page_bottom, self.footnote_rule_y(items))
+                    if self.typography.auto_size_footnote_area else self.bottom
+                )
+            else:
+                required[page] = (
+                    self._normal_page_bottom if self.typography.full_page_without_notes
+                    else self.bottom
+                )
+            carry = self.process_page_items(items) if items else []
+            page += 1
+        return required
+
+    def build(self):
+        if not self._adaptive_page_footnotes:
+            return super().build()
+        return self._build_adaptive_pages()
+
+    @render_with_emoji_style
+    def _build_adaptive_pages(self):
+        """Reflow with measured page reserves before drawing notes and final page labels."""
+        self.output.parent.mkdir(parents=True, exist_ok=True)
+        tmp = self.output.with_suffix(".tmp.pdf")
+        self._default_page_bottom = self._normal_page_bottom
+        self._page_bottoms = {}
+        toc_pages = None
+        extra_pages = 0
+        try:
+            # Start with compact pages. If a citation crosses a boundary and
+            # oscillates between two pages, retain the larger safe reserve.
+            # Bound the number of passes for pathological documents.
+            for attempt in range(18):
+                if attempt == 13:
+                    self._default_page_bottom = self.bottom
+                    self._page_bottoms = {}
+                draft = self.document(tmp)
+                draft.build(
+                    self.build_story(extra_pages, toc_page_numbers=toc_pages),
+                    onFirstPage=self.first_pass_note_destinations,
+                    onLaterPages=lambda _canvas, _doc: None,
+                )
+                required = self._page_footnote_reservations(draft.page_refs, draft.page)
+                actual_toc = [page for _title, _level, page in draft.heading_entries]
+                allocated = lambda page: self._page_bottoms.get(page, self._default_page_bottom)
+                safe = all(allocated(page) + 0.01 >= required[page]
+                           for page in range(1, draft.page + 1))
+                exact = all(abs(allocated(page) - required[page]) < 0.01
+                            for page in range(1, draft.page + 1))
+                if safe and (exact or attempt >= 6) and actual_toc == toc_pages:
+                    missing = max(required, default=0) - draft.page
+                    if missing <= 0:
+                        self._total_pages = draft.page
+                        drawer = self.page_drawer(draft.page_refs)
+                        final_doc = self.document(self.output)
+                        final_doc.build(
+                            self.build_story(extra_pages, toc_page_numbers=toc_pages),
+                            onFirstPage=drawer,
+                            onLaterPages=drawer,
+                        )
+                        if (drawer.carry() or final_doc.page != draft.page
+                                or final_doc.page_refs != draft.page_refs
+                                or final_doc.heading_entries != draft.heading_entries):
+                            self.output.unlink(missing_ok=True)
+                            raise RuntimeError("Footnote pagination changed during final rendering")
+                        return final_doc.page, len(self.order), extra_pages
+                    extra_pages += missing
+                    if extra_pages > 30:
+                        raise RuntimeError("Footnote continuation required more than 30 pages")
+                if attempt < 6:
+                    self._page_bottoms = required
+                elif attempt < 13:
+                    self._page_bottoms = {
+                        page: max(allocated(page), height) for page, height in required.items()
+                    }
+                toc_pages = actual_toc
+            raise RuntimeError("Footnote pagination did not stabilize")
+        finally:
+            tmp.unlink(missing_ok=True)
+            self._page_bottoms = None
 
     @staticmethod
     def _scaled_leading(size: float, default_size: float, default_leading: float) -> float:
