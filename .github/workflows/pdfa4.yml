@@ -3,23 +3,23 @@ name: PDF/A-4 validation
 on:
   pull_request:
     paths:
-      - "pdfa4_export.py"
-      - "pdf_compiler.py"
+      - "compiler/**"
+      - "assets/**"
+      - "pdfCompiler.py"
       - "app.py"
       - "templates/index.html"
-      - "configured_renderer.py"
-      - "first_page_layout.py"
-      - "tests/test_pdfa4_export.py"
+      - "tests/testPdfa4Export.py"
       - "requirements.txt"
       - ".github/workflows/pdfa4.yml"
   push:
     branches: [main]
     paths:
-      - "pdfa4_export.py"
-      - "pdf_compiler.py"
+      - "compiler/**"
+      - "assets/**"
+      - "pdfCompiler.py"
       - "app.py"
       - "templates/index.html"
-      - "tests/test_pdfa4_export.py"
+      - "tests/testPdfa4Export.py"
       - "requirements.txt"
       - ".github/workflows/pdfa4.yml"
 
@@ -67,4 +67,4 @@ jobs:
           test -x "$RUNNER_TEMP/verapdf/verapdf"
           echo "$RUNNER_TEMP/verapdf" >> "$GITHUB_PATH"
       - name: Run PDF/A-4 unit and real validation tests
-        run: python -m unittest discover -s tests -p "test_pdfa4_export.py" -v
+        run: python -m unittest discover -s tests -p "testPdfa4Export.py" -v

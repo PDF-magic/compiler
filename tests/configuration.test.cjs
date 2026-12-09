@@ -70,7 +70,7 @@ console.log('Configuration round-trip, preset overrides, validation, and documen
 
 // The PR #37 editor stores its layout separately from ordinary visible controls.
 {
-  const { validateLetterheadConfiguration } = require('../static/letterhead-layout.js');
+  const { validateLetterheadConfiguration } = require('../static/letterheadLayout.js');
   const fields = fixture();
   const layout = control('letterhead_layout', '', 'hidden');
   const enabled = control('letterhead_layout_enabled', '1', 'checkbox');
@@ -104,7 +104,7 @@ console.log('Configuration round-trip, preset overrides, validation, and documen
 }
 
 {
-  const { inheritedMetadataValues, updateMetadataHints } = require('../static/metadata-inheritance.js');
+  const { inheritedMetadataValues, updateMetadataHints } = require('../static/metadataInheritance.js');
   const fields = new Map(Object.entries({
     document_title: { value: 'Comment letter' },
     wordmark: { value: 'BlockTransfer' },

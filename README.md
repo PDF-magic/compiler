@@ -162,7 +162,7 @@ compiler. Only the base PDF/A-4 profile is supported: no PDF/A-4e,
 PDF/A-4f, PDF/A-4a, PDF/A-4u, or PDF/UA claim is made.
 
 ```bash
-python pdf_compiler.py filing.md --pdfa4 --output filing.pdf
+python pdfCompiler.py filing.md --pdfa4 --output filing.pdf
 ```
 
 The server must have both the `pikepdf` Python dependency (included in
@@ -195,7 +195,7 @@ before submitting. For detailed validation rules see
 Render a Markdown file directly:
 
 ```bash
-python pdf_compiler.py path/to/document.md
+python pdfCompiler.py path/to/document.md
 ```
 
 The default output is the source path with a `.pdf` suffix.
@@ -219,7 +219,7 @@ Useful options:
 For example:
 
 ```bash
-python pdf_compiler.py comment.md \
+python pdfCompiler.py comment.md \
   --output comment.pdf \
   --logo imgs/logo.png \
   --signature imgs/signature.png \
@@ -387,7 +387,7 @@ Choosing a preset fills the existing typography and quotation controls and the a
 The same option is available on the command line:
 
 ```bash
-python pdf_compiler.py comment.md --render-style professional --output comment.pdf
+python pdfCompiler.py comment.md --render-style professional --output comment.pdf
 ```
 
 The professional CLI style includes `Page 1 of N` footers. In Python, pass `TypographySettings.for_style("professional", body_font_size=12.5)` to `FirstPagePdfRenderer` to select the preset with optional overrides.
@@ -423,3 +423,13 @@ Mutant Standard uses a noncommercial license and is not bundled. These images
 fix the visual appearance; accompanying Type 3 ToUnicode glyphs preserve the
 original emoji as inline selectable text. PDF/A output still needs independent
 conformance validation.
+
+## Repository layout
+
+- `app.py` — Flask and Vercel entry point.
+- `pdfCompiler.py` — CLI entry point and core PDF renderer.
+- `compiler/` — rendering, Markdown processing, validation, and export modules.
+- `static/` and `templates/` — browser assets and HTML.
+- `tests/` — Python and JavaScript regression tests.
+
+Source filenames use lower camelCase; standard entry points, dependency manifests, and third-party distribution filenames retain their established names. Python imports previously targeting standalone helper modules now use the `compiler` package.

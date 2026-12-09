@@ -15,9 +15,9 @@ import json
 from flask import Flask, jsonify, render_template, request, send_file
 import pymupdf
 from werkzeug.utils import secure_filename
-from document_assets import document_in_folder, safe_upload_path, save_document_images
+from compiler.documentAssets import document_in_folder, safe_upload_path, save_document_images
 
-from configured_renderer import (
+from compiler.configuredRenderer import (
     DATE_FORMATS,
     IMAGE_TREATMENTS,
     PAGE_NUMBER_STYLES,
@@ -26,23 +26,23 @@ from configured_renderer import (
     LICENSE_PRESETS,
     LetterSettings,
 )
-from first_page_layout import FirstPagePdfRenderer, parse_letterhead_layout
-from emoji_renderer import EMOJI_STYLES, emoji_preview, validate_emoji_style
-from pdf_compiler import ADMONITION_DEFAULT_COLORS, ADMONITION_TYPES, LINK_COLOR
-from pdfa4_export import render_pdf as render_with_format
-from legal_style_validator import validate_legal_style
-from typography_renderer import (RENDER_STYLES, PROFESSIONAL_TYPOGRAPHY,
+from compiler.firstPageLayout import FirstPagePdfRenderer, parse_letterhead_layout
+from compiler.emojiRenderer import EMOJI_STYLES, emoji_preview, validate_emoji_style
+from pdfCompiler import ADMONITION_DEFAULT_COLORS, ADMONITION_TYPES, LINK_COLOR
+from compiler.pdfa4Export import render_pdf as render_with_format
+from compiler.legalStyleValidator import validate_legal_style
+from compiler.typographyRenderer import (RENDER_STYLES, PROFESSIONAL_TYPOGRAPHY,
                                  PRESENTATION_CONTROLS, PRESENTATION_TOGGLES, TypographySettings)
-from url_validator import validate_urls
-from markdown_formatter import format_markdown
-from word_export import WORD_PROFILES, build_word_document
+from compiler.urlValidator import validate_urls
+from compiler.markdownFormatter import format_markdown
+from compiler.wordExport import WORD_PROFILES, build_word_document
 
 app = Flask(__name__)
 app.config["MAX_CONTENT_LENGTH"] = 20 * 1024 * 1024
 
 LETTERHEAD_PRESETS = {
-    "whydrs": Path(app.root_path) / "static" / "letterheads" / "whydrs-logo.svg",
-    "blocktransfer": Path(app.root_path) / "static" / "letterheads" / "blocktransfer-logo.svg",
+    "whydrs": Path(app.root_path) / "static" / "letterheads" / "whydrsLogo.svg",
+    "blocktransfer": Path(app.root_path) / "static" / "letterheads" / "blocktransferLogo.svg",
 }
 
 
@@ -198,12 +198,12 @@ def index():
     )
     return page.replace(
         "</body>",
-        '  <script src="/static/letterhead-presets.js"></script>\n'
-        '  <script src="/static/plain-link-options.js"></script>\n'
-        '  <script src="/static/render-styles.js"></script>\n'
+        '  <script src="/static/letterheadPresets.js"></script>\n'
+        '  <script src="/static/plainLinkOptions.js"></script>\n'
+        '  <script src="/static/renderStyles.js"></script>\n'
         '  <script src="/static/configuration.js"></script>\n'
-        '  <script src="/static/emoji-styles.js"></script>\n'
-        '  <script src="/static/metadata-inheritance.js"></script>\n</body>',
+        '  <script src="/static/emojiStyles.js"></script>\n'
+        '  <script src="/static/metadataInheritance.js"></script>\n</body>',
         1,
     )
 
