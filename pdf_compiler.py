@@ -1015,27 +1015,43 @@ class PdfRenderer:
         while prefix in reserved:
             prefix += "x"
         seen: set[str] = set()
+        anchored: set[str] = set()
         previous: str | None = None
         serial = 0
+
+        def full_key(raw: str, local_notes: dict[str, str]) -> str | None:
+            # A real definition (including a local one) takes precedence.
+            if self.repeated_footnotes != "supra" or not raw.endswith(":full"):
+                return None
+            key = raw[:-5]
+            if raw not in self.note_defs and raw not in local_notes and key in self.note_defs and key not in local_notes:
+                return key
+            return None
 
         def expand(text: str, local_notes: dict[str, str]) -> str:
             nonlocal previous, serial
 
             def replace(match: re.Match[str]) -> str:
                 nonlocal previous, serial
-                key = match.group(1)
-                if key in local_notes:
+                raw = match.group(1)
+                if raw in local_notes:
                     return match.group(0)
+                marked = full_key(raw, local_notes)
+                key = marked if marked is not None else raw
                 consecutive = key == previous
                 previous = key
                 # Do not turn an unresolved reference into an apparently valid citation.
-                if key not in self.note_defs or key not in seen:
-                    seen.add(key)
+                if key not in self.note_defs:
                     return match.group(0)
+                if key not in seen and (key not in anchored or marked is not None):
+                    seen.add(key)
+                    return f"[^{key}]"
                 serial += 1
                 alias = f"{prefix}{serial}"
                 if self.repeated_footnotes == "full":
                     self.note_defs[alias] = self.note_defs[key]
+                elif key not in seen:
+                    self.note_defs[alias] = f"_See infra_ note {{{key}}}."
                 elif consecutive:
                     self.note_defs[alias] = "_Id._"
                 else:
@@ -1047,6 +1063,7 @@ class PdfRenderer:
         # Fence boundaries must be identified before shielding inline code. Preserve
         # original code spans rather than replacing them with rendered HTML.
         lines = self.body_text.splitlines()
+        chunks: list[tuple[int, int, str, dict[str, str], dict[str, str]]] = []
         index = 0
         fence_marker: str | None = None
         while index < len(lines):
@@ -1071,10 +1088,17 @@ class PdfRenderer:
                 local_notes = {}
             chunk = "\n".join(lines[start:index])
             shielded, spans = protect_inline_code(chunk, preserve_source=True)
+            chunks.append((start, index, shielded, spans, local_notes))
+            for match in self.note_ref_re.finditer(shielded):
+                key = full_key(match.group(1), local_notes)
+                if key is not None:
+                    anchored.add(key)
+
+        for start, end, shielded, spans, local_notes in chunks:
             expanded = expand(shielded, local_notes)
             for token, original in spans.items():
                 expanded = expanded.replace(token, original)
-            lines[start:index] = expanded.split("\n")
+            lines[start:end] = expanded.split("\n")
         self.body_text = "\n".join(lines)
 
     def prime_note_numbers(self) -> None:
@@ -1640,7 +1664,7 @@ def main() -> int:
     )
     parser.add_argument(
         "--repeated-footnotes", choices=("reuse", "full", "supra"), default="reuse",
-        help="Reuse note numbers, or generate full or Id./supra notes for repeated citations",
+        help="Reuse note numbers, or generate full or Id./supra/infra notes for repeated citations",
     )
     args = parser.parse_args()
 

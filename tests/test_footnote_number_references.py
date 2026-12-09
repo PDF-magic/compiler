@@ -81,6 +81,47 @@ class FootnoteNumberReferenceTests(unittest.TestCase):
         self.assertEqual(renderer.build()[1], 5)
         self.assertIn("Again.[^a]", renderer.source.read_text(encoding="utf-8"))
 
+    def test_automatic_forward_and_backward_short_notes(self):
+        temp, renderer = self.renderer_for(
+            "Before.[^a] Again.[^a]\n\nB.[^b]\n\nFull.[^a:full] Again.[^a]\n\n"
+            "C.[^c]\n\nLater.[^a] Repeated marker.[^a:full]\n\n"
+            "[^a]: Source A.\n[^b]: Source B.\n[^c]: Source C.\n",
+            repeated_footnotes="supra",
+        )
+        self.addCleanup(temp.cleanup)
+        self.assertEqual(renderer.nums["a"], 4)
+        definitions = [renderer.note_defs[key] for key in renderer.order]
+        self.assertEqual(definitions, [
+            "_See infra_ note {a}.", "_See infra_ note {a}.", "Source B.",
+            "Source A.", "_Id._", "Source C.", "_See supra_ note {a}.", "_Id._",
+        ])
+        for index, direction in [(0, "infra"), (6, "supra")]:
+            rendered, _ = renderer.markdown_inline(definitions[index], False)
+            self.assertEqual(rendered, f'<i>See {direction}</i> note <link href="#footnote-4">4</link>.')
+        self.assertEqual(renderer.build()[1], 8)
+
+    def test_full_markers_ignore_code_and_local_footnotes(self):
+        temp, renderer = self.renderer_for(
+            "A.[^a]\n\n`[^a:full]`\n\n~~~markdown\n[^a:full]\n~~~\n\n"
+            "> [!QUOTE]\n> Quoted.[^a:full]\n> [^a:full]: Local.\n\n"
+            "Again.[^a]\n\n[^a]: Source A.\n",
+            repeated_footnotes="supra",
+        )
+        self.addCleanup(temp.cleanup)
+        self.assertEqual([renderer.note_defs[key] for key in renderer.order],
+                         ["Source A.", "_Id._"])
+        self.assertIn("`[^a:full]`", renderer.body_text)
+
+    def test_defined_full_suffix_is_a_literal_key(self):
+        temp, renderer = self.renderer_for(
+            "A.[^a]\n\nB.[^a:full]\n\nAgain.[^a]\n\n"
+            "[^a]: Source A.\n[^a:full]: Source B.\n",
+            repeated_footnotes="supra",
+        )
+        self.addCleanup(temp.cleanup)
+        self.assertEqual([renderer.note_defs[key] for key in renderer.order],
+                         ["Source A.", "Source B.", "_See supra_ note {a}."])
+
     def test_full_repeated_notes(self):
         temp, renderer = self.renderer_for(
             "A.[^a] Again.[^a]\n\n[^a]: Source A.\n",

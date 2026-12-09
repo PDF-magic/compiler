@@ -123,10 +123,14 @@ Under **Sections & TOC**, choose **Repeated footnote references**, or use
 `--repeated-footnotes reuse|full|supra` on the CLI. The default (`reuse`)
 preserves the original numbering. The `full` mode assigns each occurrence
 a new number with the full definition. The `supra` mode assigns each
-occurrence a new number, uses _Id._ for consecutive citations to the same
-defined key, and _See supra_ note {key}. for nonconsecutive repeats, with
-the final note number linked to the first full citation. The word “note”
-and the number are not italicized. Numbering depends on citation order,
+occurrence a new number. By default the first citation is full; subsequent
+consecutive citations use _Id._, and nonconsecutive citations use
+_See supra_ note {key}. To place the full citation later, mark its occurrence
+as `[^key:full]` (with the usual `[^key]:` definition). Earlier occurrences
+of `[^key]` automatically become _See infra_ note {key}. The first valid
+full marker wins; a real footnote definition with the literal `:full` key
+takes precedence. All supra and infra references link to the designated full citation.
+The word “note” and the number are not italicized. Numbering depends on citation order,
 not page or paragraph placement. The source Markdown, code spans, fences,
 and quotation-local citations are unchanged. This option applies to PDF
 output, including endnotes; Word exports retain their existing behavior.
