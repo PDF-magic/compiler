@@ -1,5 +1,5 @@
 const assert = require('node:assert/strict');
-const { exportConfiguration, importConfiguration } = require('../web/static/configuration.js');
+const { exportConfiguration, importConfiguration, exportBundle, importBundle } = require('../web/static/configuration.js');
 
 function control(name, value, type = 'text', options = []) {
   return {
@@ -200,3 +200,73 @@ console.log('Incremental image attachments, replacements, removal, and request s
   assert.match(html, /PdfDocumentFolder\.folderUploadFiles\(documentFolder\.files\)/);
 }
 console.log('Document folder README selection and PDF exclusion passed.');
+
+async function testPortableBundle() {
+  const { File } = require('node:buffer');
+  global.File = File;
+  global.DataTransfer = class {
+    constructor() {
+      this.files = [];
+      this.items = { add: file => this.files.push(file) };
+    }
+  };
+  const fields = fixture();
+  const values = {
+    first_page_header: 'Private filing', document_title: 'In re File No. 123',
+    quote_number: 'REF-42', date_value: '2026-12-09', date_format: 'custom',
+    custom_date_format: '%B %d, %Y', submission_subtitle: 'Via email',
+    addressee: 'Secretary\n100 F Street NE', wordmark: 'Example',
+    title: 'PDF metadata title', author: 'Example author', subject: 'Subject',
+    keywords: 'one, two', letterhead_preset: 'blocktransfer',
+    output_name: 'custom-filename.pdf', output_format: 'pdf',
+  };
+  const controls = Object.entries(values).map(([name, value]) => control(name, value));
+  const options = ['show_date', 'ignore_fenced_frontmatter', 'download_formatted_markdown']
+    .map(name => control(name, '1', 'checkbox'));
+  const outputFormat = controls.find(c => c.name === 'output_format');
+  outputFormat.onChange = () => { controls.find(c => c.name === 'output_name').value = 'overwritten.pdf'; };
+  const attachment = (name, filename, type, data) => {
+    const c = control(name, '', 'file');
+    c.files = filename ? [new File([data], filename, { type, lastModified: 123 })] : [];
+    return c;
+  };
+  const files = [
+    attachment('logo', 'logo.png', 'image/png', Uint8Array.of(0, 128, 255)),
+    attachment('signature', 'signature.png', 'image/png', 'signature'),
+    attachment('emoji_pack', 'emoji.zip', 'application/zip', 'emoji'),
+    attachment('previous_pdf', 'previous.pdf', 'application/pdf', 'pdf'),
+  ];
+  fields.form.elements.push(...controls, ...options, ...files);
+  let images = [new File(['image'], 'image.png', {type:'image/png',lastModified:456})];
+  fields.form.configImageAttachments = {
+    all: () => images.map(file => ({ name: file.name, file })),
+    restore: restored => { images = restored; },
+  };
+  const saved = JSON.parse(JSON.stringify(await exportBundle(fields.form)));
+  assert.equal(saved.version, 2);
+  assert.equal(saved.assets.logo[0].data, 'AID/');
+  for (const c of controls) c.value = '';
+  for (const c of options) c.checked = false;
+  for (const c of files) c.files = [];
+  images = [];
+  importBundle(fields.form, saved);
+  for (const c of controls) assert.equal(c.value, values[c.name], c.name);
+  for (const c of options) assert.equal(c.checked, true, c.name);
+  assert.deepEqual(await exportBundle(fields.form), saved);
+  assert.equal(fields.markdown.value, 'Original document');
+  assert.equal(fields.source.value, 'uploaded.md');
+  for (const c of files) assert.deepEqual(c.events, ['input', 'change']);
+  const invalid = JSON.parse(JSON.stringify(saved));
+  invalid.assets.logo[0].data = '!!!!';
+  invalid.settings.document_title = 'Must not apply';
+  assert.throws(() => importBundle(fields.form, invalid));
+  assert.deepEqual(await exportBundle(fields.form), saved);
+  importBundle(fields.form, {format: saved.format, version: 1, settings: { document_title: 'Legacy title' }});
+  assert.equal(files[0].files[0].name, 'logo.png');
+  const empty = {...saved, assets: Object.fromEntries(Object.keys(saved.assets).map(name => [name, []]))};
+  importBundle(fields.form, empty);
+  assert.ok(files.every(c => c.files.length === 0));
+  assert.equal(images.length, 0);
+}
+testPortableBundle().then(() => console.log('Portable assets and every letterhead text field round-trip.'))
+  .catch(error => { console.error(error); process.exitCode = 1; });

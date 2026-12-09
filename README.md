@@ -398,7 +398,7 @@ The professional CLI style includes `Page 1 of N` footers. In Python, pass `Typo
 
 Use **Export config** at the top of the configurator to download `pdf-compiler-config.json`. Use **Import config** to restore that file, including the selected render style, custom typography, section and footnote settings, metadata, letterhead text and preset, headers, footer options, colors, and licensing settings. Custom values are restored after the typography preset is applied. Configurations also preserve first-page field positions, widths, alignments, visibility, custom labeled fields, and whether the layout editor is enabled.
 
-Configurations contain settings only. Markdown text and uploaded Markdown, logos, signatures, and previous PDFs are excluded; importing preserves the document and uploads already in the form. Keep custom assets alongside your configuration when moving it to another browser or computer. Invalid or unsupported configuration files are rejected before changing any settings.
+Version 2 configurations include actual uploaded logos, signatures, custom emoji packs, previous PDFs, and separately attached inline images, as well as the formatted Markdown download preference and all letterhead text. Import restores the files and previews, including empty selections, without replacing the current Markdown or uploaded document folder. Version 1 settings-only exports still import without replacing existing uploads. The combined asset limit is 20 MB and 200 files; JSON files may be up to 30 MB. Configurations can contain sensitive signature images and previous PDF contents, so share them only with trusted recipients. Invalid or unsupported configurations are rejected before changing settings.
 
 ## First-page letterhead editor
 
