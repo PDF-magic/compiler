@@ -133,3 +133,45 @@ console.log('Configuration round-trip, preset overrides, validation, and documen
   assert.match(hints.get('metadata-title-hint').textContent, /previous PDF/);
 }
 console.log('Letterhead metadata inheritance previews passed.');
+
+{
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const { createImageAttachments } = require('../static/imageAttachments.js');
+  const images = createImageAttachments();
+  const first = { name: 'statement.png', content: 'first' };
+  const second = { name: 'transcript.png', content: 'second' };
+  const replacement = { name: 'STATEMENT.png', content: 'updated' };
+  images.add([first]);
+  images.add([second]);
+  assert.deepEqual(images.all().map(entry => entry.file), [first, second]);
+  assert.deepEqual(images.selected().map(entry => entry.file), [second]);
+  images.add([]);
+  assert.deepEqual(images.selected().map(entry => entry.file), [second]);
+  images.add([replacement]);
+  assert.deepEqual(images.all(), [
+    { name: 'statement.png', file: replacement },
+    { name: 'transcript.png', file: second },
+  ]);
+  assert.deepEqual(images.selected(), [{ name: 'statement.png', file: replacement }]);
+  const calls = [];
+  images.appendTo({ delete: name => calls.push(['delete', name]),
+    append: (name, file, filename) => calls.push(['append', name, file, filename]) });
+  assert.deepEqual(calls, [
+    ['delete', 'inline_images'],
+    ['append', 'inline_images', replacement, 'statement.png'],
+    ['append', 'inline_images', second, 'transcript.png'],
+  ]);
+  images.remove('statement.png');
+  assert.deepEqual(images.selected(), []);
+  assert.deepEqual(images.all(), [{ name: 'transcript.png', file: second }]);
+  images.add([first, second, replacement]);
+  assert.equal(images.all().length, 2);
+  assert.equal(images.selected().length, 2);
+  const html = fs.readFileSync(path.join(__dirname, '../templates/index.html'), 'utf8');
+  assert.match(html, /<script src="\/static\/imageAttachments\.js"><\/script>/);
+  assert.match(html, /imageAttachments\.add\(inlineImages\.files\)/);
+  assert.match(html, /const images = imageAttachments\.selected\(\)/);
+  assert.match(html, /imageAttachments\.appendTo\(data\)/);
+}
+console.log('Incremental image attachments, replacements, removal, and request serialization passed.');
