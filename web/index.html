@@ -315,7 +315,7 @@
       <button id="theme-toggle" class="theme-toggle" type="button" aria-label="Toggle color theme"></button>
     </div>
   </div>
-  <p class="intro">Configurations save compiler settings; Markdown and uploaded files are kept separately.</p>
+  <p class="intro">Configurations include compiler settings and uploaded assets (including signatures and previous PDFs). Share them only with trusted recipients. Markdown and document folders are kept separately.</p>
   <p id="config-status" class="intro" role="status" aria-live="polite"></p>
 
   <form id="compiler-form" action="/render" method="post" enctype="multipart/form-data" target="_blank">
@@ -885,7 +885,7 @@
       </div>
     </div>
     <div class="compile-actions">
-      <label class="check" id="formatted-markdown-row"><input id="download-formatted-markdown" type="checkbox"> Download formatted Markdown (.md) after PDF (optional)</label>
+      <label class="check" id="formatted-markdown-row"><input id="download-formatted-markdown" name="download_formatted_markdown" type="checkbox"> Download formatted Markdown (.md) after PDF (optional)</label>
       <button id="render-button" type="submit" aria-describedby="compile-status" disabled>Compile PDF</button>
       <p id="compile-status" role="status" aria-live="polite">Add a document, adjust settings, then click Compile PDF.</p>
       <small>The PDF opens first. If selected, a separate normalized Markdown file downloads afterward. The original source remains unchanged.</small>
@@ -1023,6 +1023,17 @@
     const count = imageAttachments.all().length;
     imageStatus.textContent = count + ' image(s) attached. Insert selected images adds references for the latest selection.';
   }
+
+  form.configImageAttachments = {
+    all: () => imageAttachments.all(),
+    restore(files) {
+      for (const { name } of imageAttachments.all()) imageAttachments.remove(name);
+      imageAttachments.add(files);
+      inlineImages.value = '';
+      refreshImageAttachments();
+      invalidateCompilation();
+    },
+  };
 
   inlineImages.addEventListener('change', () => {
     if (!inlineImages.files.length) return;
