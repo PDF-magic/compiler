@@ -52,6 +52,57 @@ class DocumentImageTests(unittest.TestCase):
         ])
         self.assert_embeds_image(response)
 
+    def test_folder_ignores_companion_pdfs(self):
+        def files():
+            return [
+                (BytesIO(b"# Evidence\n\n![Photo](images/photo.png)\n"), "packet/letter.md"),
+                (BytesIO(png_bytes()), "packet/images/photo.png"),
+                (BytesIO(b"%PDF-companion"), "packet/signed.PDF"),
+            ]
+        self.assert_embeds_image(self.render(document_files=files()))
+        for endpoint in ("/validate", "/format"):
+            with self.subTest(endpoint=endpoint):
+                response = self.client.post(endpoint, data={"document_files": files()})
+                self.assertEqual(response.status_code, 200)
+
+    def test_folder_prefers_root_readme_and_preserves_images(self):
+        def files():
+            return [
+                (BytesIO(b"# Other source"), "packet/other.md"),
+                (BytesIO(b"# Nested README"), "packet/docs/README.md"),
+                (BytesIO(b"# Main README\n\n![Photo](images/photo.png)\n"), "packet/ReadMe.md"),
+                (BytesIO(png_bytes()), "packet/images/photo.png"),
+                (BytesIO(b"%PDF-companion"), "packet/form.pdf"),
+            ]
+        response = self.render(document_files=files())
+        self.assert_embeds_image(response)
+        with pymupdf.open(stream=response.data, filetype="pdf") as pdf:
+            text = "".join(page.get_text() for page in pdf)
+            self.assertIn("Main README", text)
+            self.assertNotIn("Other source", text)
+            self.assertNotIn("Nested README", text)
+        formatted = self.client.post("/format", data={"document_files": files()})
+        self.assertEqual(formatted.status_code, 200)
+        self.assertIn(b"# Main README", formatted.data)
+        edited = self.render(
+            document_files=files(), edit_markdown="1",
+            markdown="# Edited README\n\n![Photo](images/photo.png)",
+        )
+        self.assert_embeds_image(edited)
+
+    def test_nested_readme_and_ambiguous_readmes(self):
+        response = self.render(document_files=[
+            (BytesIO(b"# Unselected"), "packet/notes.md"),
+            (BytesIO(b"# Nested source\n\n![Photo](../images/photo.png)"), "packet/docs/README.markdown"),
+            (BytesIO(png_bytes()), "packet/images/photo.png"),
+        ])
+        self.assert_embeds_image(response)
+        response = self.render(document_files=[
+            (BytesIO(b"# One"), "packet/one/README.md"),
+            (BytesIO(b"# Two"), "packet/two/README.md"),
+        ])
+        self.assertEqual(response.status_code, 400)
+
     def test_folder_upload_rejects_script_injection(self):
         response = self.render(document_files=[
             (BytesIO(b"# Report\n"), "packet/report.md"),

@@ -350,7 +350,7 @@
           </label>
           <label>Document folder
             <input id="document-folder" type="file" name="document_files" webkitdirectory directory multiple>
-            <small>Choose a folder with one Markdown file and referenced raster images, including subfolders.</small>
+            <small>Choose a folder with Markdown and referenced raster images, including subfolders. If there are multiple Markdown files, the README nearest the folder root is used. Companion PDFs are ignored.</small>
           </label>
           <label>Emoji artwork style
             <select id="emoji-style" name="emoji_style">
@@ -890,6 +890,7 @@
 <a class="bug-report" href="https://github.com/JFWooten4/PDF-compiler/issues" target="_blank" rel="noopener noreferrer" aria-label="Report a bug on GitHub">🐛 Report a bug</a>
 <script src="/static/markdownDownload.js"></script>
 <script src="/static/imageAttachments.js"></script>
+<script src="/static/documentFolder.js"></script>
 <script>
   const themeToggle = document.getElementById('theme-toggle');
 
@@ -1055,11 +1056,11 @@
       markdownEditor.value = await sourceFile.files[0].text();
       sourceFile.value = '';
     } else if (documentFolder.files.length && editMarkdown.value !== '1') {
-      const sources = Array.from(documentFolder.files)
-        .filter(file => /\.(md|markdown)$/i.test(file.name));
-      if (sources.length === 1) markdownEditor.value = await sources[0].text();
-      else if (sources.length > 1) {
-        imageStatus.textContent = 'Choose a folder containing exactly one Markdown file.';
+      try {
+        const source = window.PdfDocumentFolder.selectFolderMarkdown(documentFolder.files);
+        if (source) markdownEditor.value = await source.text();
+      } catch (error) {
+        imageStatus.textContent = error.message;
         return;
       }
     }
@@ -1080,7 +1081,7 @@
     // Directory inputs ordinarily lose hierarchy in multipart filenames.
     // Preserve the browser-provided relative path explicitly.
     data.delete('document_files');
-    for (const file of documentFolder.files) {
+    for (const file of window.PdfDocumentFolder.folderUploadFiles(documentFolder.files)) {
       data.append('document_files', file, file.webkitRelativePath || file.name);
     }
     imageAttachments.appendTo(data);
