@@ -106,7 +106,7 @@ Upload a signature image in the web configurator or pass `--signature path/to/si
 
 ## Footnote number references
 
-Under Typography → Footnotes, footnote marker size and superscript rise are independently adjustable as percentages of the surrounding font size (defaults: 60% and 35%). Both inline citations and document-level PDF footnote and endnote labels use these settings. Note labels have no trailing period, wrapped note text aligns with the left margin, and notes have 4 pt of spacing by default. These settings do not change the footnote text size or ordinary numbered cross-references.
+Under Typography → Footnotes, footnote marker size and superscript rise are independently adjustable as percentages of the surrounding font size (defaults: 60% and 35%). Both inline citations and document-level PDF footnote and endnote labels use these settings. Note labels have no trailing period, wrapped note text aligns with the left margin, and notes have 4 pt of spacing by default. The **Use muted gray footnote numerals** toggle is enabled by default and uses neutral gray (#666666) for these markers; disabling it restores the surrounding text color. These settings do not change the footnote text size or ordinary numbered cross-references.
 
 Markdown footnote keys can be reused as stable references to the final rendered note number. A normal footnote citation assigns the number:
 

@@ -215,7 +215,7 @@ class FootnoteNumberReferenceTests(unittest.TestCase):
         self.assertEqual(
             rendered,
             'See <font name="Courier">{real}</font> and <link href="#footnote-1">1</link>; '
-            '<font name="Courier">[^real]</font> and <link href="#footnote-1"><super size="60%" rise="35%">1</super></link>.',
+            '<font name="Courier">[^real]</font> and <link href="#footnote-1"><super size="60%" rise="35%"><font color="#666666">1</font></super></link>.',
         )
         self.assertEqual(refs, [1])
 
@@ -228,7 +228,7 @@ class FootnoteNumberReferenceTests(unittest.TestCase):
         rendered, refs = renderer.markdown_inline("Alpha.[^ref-a]")
         self.assertEqual(
             rendered,
-            'Alpha.<link href="#footnote-1"><super size="60%" rise="35%">1</super></link>',
+            'Alpha.<link href="#footnote-1"><super size="60%" rise="35%"><font color="#666666">1</font></super></link>',
         )
         self.assertEqual(refs, [1])
 

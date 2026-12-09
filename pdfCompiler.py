@@ -393,6 +393,7 @@ def _delete_generated_asset(path: Path) -> None:
 class PdfRenderer:
     footnote_marker_size = 60.0
     footnote_marker_rise = 35.0
+    mute_footnote_markers = True
     horizontal_rule_re = re.compile(r"(?:\*[ \t]*){3,}|(?:-[ \t]*){3,}|(?:_[ \t]*){3,}")
     url_re = re.compile(r"\[([^\]]+)\]\(([^)]+)\)")
     bare_url_re = re.compile(r"https?://[^\s<]+")
@@ -1431,9 +1432,12 @@ class PdfRenderer:
 
     def footnote_marker(self, number: int) -> str:
         """Use the same relative superscript typography for citations and note labels."""
+        label = str(number)
+        if self.mute_footnote_markers:
+            label = f'<font color="#666666">{label}</font>'
         return (
             f'<super size="{self.footnote_marker_size:g}%" rise="{self.footnote_marker_rise:g}%">'
-            f"{number}</super>"
+            f"{label}</super>"
         )
 
     def footnote_paragraph(self, number: int) -> Paragraph:
