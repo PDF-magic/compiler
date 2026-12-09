@@ -208,6 +208,33 @@
     #render-button { background: var(--surface-subtle); color: var(--muted); opacity: 1; }
     #render-button.ready { background: #2E732E; color: white; }
     #compile-status { margin: 12px 0 0; color: var(--muted); font-size: 13px; }
+    .compile-error {
+      position: fixed;
+      left: 16px;
+      bottom: 16px;
+      z-index: 20;
+      display: flex;
+      align-items: flex-start;
+      gap: 12px;
+      width: max-content;
+      max-width: min(420px, calc(100% - 180px));
+      max-height: 35vh;
+      overflow: auto;
+      padding: 12px 14px;
+      border: 1px solid var(--error);
+      border-radius: 10px;
+      background: var(--error-bg);
+      color: var(--error);
+      box-shadow: 0 5px 16px var(--shadow);
+      font-size: 13px;
+      overflow-wrap: anywhere;
+    }
+    .compile-error[hidden] { display: none; }
+    .compile-error strong { display: block; margin-bottom: 4px; }
+    .compile-error button { flex: 0 0 auto; padding: 0 4px; background: transparent; color: inherit; font-size: 18px; line-height: 1; }
+    @media (max-width: 720px) {
+      .compile-error { left: 10px; bottom: 56px; max-width: calc(100% - 20px); }
+    }
     .secondary { border-color: var(--border); background: var(--surface); color: var(--text); }
     .theme-toggle { flex: 0 0 auto; padding: 8px 10px; border-color: var(--border); background: var(--surface); color: var(--text); box-shadow: 0 3px 10px var(--shadow); }
     .next-action[hidden] { display: none; }
@@ -848,6 +875,10 @@
     </div>
   </form>
 </main>
+<aside id="compile-error" class="compile-error" hidden>
+  <div role="alert" aria-atomic="true"><strong>Compilation failed</strong><span id="compile-error-message"></span></div>
+  <button id="dismiss-compile-error" type="button" aria-label="Dismiss compilation error">×</button>
+</aside>
 <a class="bug-report" href="https://github.com/JFWooten4/PDF-compiler/issues" target="_blank" rel="noopener noreferrer" aria-label="Report a bug on GitHub">🐛 Report a bug</a>
 <script src="/static/markdownDownload.js"></script>
 <script>
@@ -936,6 +967,8 @@
   const renderButton = document.getElementById('render-button');
   let currentStep = 0;
   const compileStatus = document.getElementById('compile-status');
+  const compileError = document.getElementById('compile-error');
+  const compileErrorMessage = document.getElementById('compile-error-message');
   let preparedPdf = null;
   let compileVersion = 0;
   let compileRequest;
@@ -1015,7 +1048,30 @@
       || Array.from(documentFolder.files).some(file => /\.(md|markdown)$/i.test(file.name)));
   }
 
+  function clearCompileError() {
+    compileError.hidden = true;
+    compileErrorMessage.textContent = '';
+  }
+
+  function showCompileError(message) {
+    const detail = message || 'Compilation failed. Check your document and settings.';
+    compileStatus.textContent = detail;
+    compileError.hidden = false;
+    compileErrorMessage.textContent = detail;
+  }
+
+  function invalidControlMessage(control) {
+    return `Check ${control.closest('label')?.firstChild.textContent.trim() || control.getAttribute('aria-label') || control.name} before compiling.`;
+  }
+
+  document.getElementById('dismiss-compile-error').addEventListener('click', clearCompileError);
+  form.addEventListener('invalid', event => {
+    const invalid = [...form.elements].find(control => control.willValidate && !control.validity.valid);
+    showCompileError(invalidControlMessage(invalid || event.target));
+  }, true);
+
   function invalidateCompilation() {
+    clearCompileError();
     compileVersion += 1;
     compileRequest?.abort();
     if (preparedPdf) URL.revokeObjectURL(preparedPdf);
@@ -1029,13 +1085,14 @@
 
   async function prepareCompilation() {
     if (preparedPdf) return;
+    clearCompileError();
     if (!hasDocument()) {
-      compileStatus.textContent = 'Upload a Markdown file or paste text in Document.';
+      showCompileError('Upload a Markdown file or paste text in Document.');
       return;
     }
     const invalid = [...form.elements].find(control => control.willValidate && !control.validity.valid);
     if (invalid) {
-      compileStatus.textContent = `Check ${invalid.closest('label')?.firstChild.textContent.trim() || invalid.getAttribute('aria-label') || invalid.name} before compiling.`;
+      showCompileError(invalidControlMessage(invalid));
       return;
     }
     const version = compileVersion;
@@ -1062,7 +1119,7 @@
       compileStatus.textContent = isWord() ? 'Word document compiled. Click Export Word to download again.' : 'PDF compiled. Click Compile PDF to reopen it.';
     } catch (error) {
       if (version !== compileVersion || request.signal.aborted) return;
-      compileStatus.textContent = error.message;
+      showCompileError(error.message);
     } finally {
       if (version === compileVersion) renderButton.disabled = !hasDocument();
     }
