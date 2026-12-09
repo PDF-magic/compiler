@@ -429,7 +429,8 @@ conformance validation.
 - `app.py` — Flask and Vercel entry point.
 - `pdfCompiler.py` — CLI entry point and core PDF renderer.
 - `compiler/` — rendering, Markdown processing, validation, and export modules.
-- `static/` and `templates/` — browser assets and HTML.
+- `web/` — browser HTML and static assets.
+- `docs/` — documentation and example Markdown.
 - `tests/` — Python and JavaScript regression tests.
 
 Source filenames use lower camelCase; standard entry points, dependency manifests, and third-party distribution filenames retain their established names. Python imports previously targeting standalone helper modules now use the `compiler` package.
