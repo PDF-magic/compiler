@@ -1,0 +1,1 @@
+"""PDF Magic compiler components."""
