@@ -8,6 +8,8 @@ from docx.oxml import OxmlElement
 from docx.oxml.ns import qn
 from docx.shared import Inches, Pt
 
+from markdown_footnotes import extract_footnotes
+
 WORD_PROFILES = ("court_docx", "federal_register_docx")
 CAPTIONS = ("AGENCY:", "ACTION:", "SUMMARY:", "DATES:", "ADDRESSES:",
             "FOR FURTHER INFORMATION CONTACT:", "SUPPLEMENTARY INFORMATION:")
@@ -24,18 +26,8 @@ FENCE = re.compile(r"^[ \t]*(\x60{3,}|~{3,})")
 
 
 def _split_notes(text):
-    lines, notes, active = [], {}, None
-    for line in text.splitlines():
-        match = NOTE.match(line)
-        if match:
-            active = match.group(1)
-            notes[active] = match.group(2).strip()
-        elif active and (line.startswith("    ") or line.startswith("\t")):
-            notes[active] += " " + line.strip()
-        else:
-            active = None
-            lines.append(line)
-    return lines, notes
+    body, notes = extract_footnotes(text, NOTE)
+    return body.splitlines(), notes
 
 
 def _runs(paragraph, text, numbers):

@@ -39,6 +39,7 @@ from reportlab.platypus import (
 from emoji_renderer import EmojiParagraph as Paragraph, EMOJI_STYLES, render_with_emoji_style, validate_emoji_style
 from page_breaks import PAGE_BREAK_SENTINEL, normalize_page_breaks
 from document_assets import resolve_document_image
+from markdown_footnotes import advance_code_fence, extract_footnotes
 
 
 SIGNATURE_SENTINEL = "@@PDF_COMPILER_SIGNATURE_BLOCK@@"
@@ -343,57 +344,6 @@ def extract_body(markdown: str, start_heading: str | None = None) -> str:
     if not match:
         raise ValueError(f"Could not find heading: {start_heading!r}")
     return markdown[match.end() :].strip()
-
-
-def advance_code_fence(line: str, active: str | None) -> tuple[str | None, bool]:
-    """Track Markdown backtick/tilde fences, including longer closing markers."""
-    match = re.match(r"^ {0,3}(`{3,}|~{3,})(.*)$", line)
-    if match is None:
-        return active, False
-    marker, remainder = match.groups()
-    if active is None:
-        if marker.startswith("`") and "`" in remainder:
-            return None, False
-        return marker, True
-    if marker[0] == active[0] and len(marker) >= len(active) and not remainder.strip():
-        return None, True
-    return active, False
-
-
-def extract_footnotes(markdown: str) -> tuple[str, dict[str, str]]:
-    notes: dict[str, str] = {}
-    body: list[str] = []
-    lines = markdown.splitlines()
-    index = 0
-    fence_marker: str | None = None
-
-    while index < len(lines):
-        fence_marker, boundary = advance_code_fence(lines[index], fence_marker)
-        if boundary or fence_marker is not None:
-            body.append(lines[index])
-            index += 1
-            continue
-        match = re.match(r"^\[\^([^\]]+)\]:\s*(.*)$", lines[index])
-        if not match:
-            body.append(lines[index])
-            index += 1
-            continue
-
-        key = match.group(1)
-        parts = [match.group(2).strip()]
-        index += 1
-        while index < len(lines):
-            next_line = lines[index]
-            if re.match(r"^\[\^[^\]]+\]:\s*", next_line):
-                break
-            if next_line.strip() and not next_line.startswith((" ", "\t")):
-                break
-            if next_line.strip():
-                parts.append(next_line.strip())
-            index += 1
-        notes[key] = " ".join(parts).strip()
-
-    return "\n".join(body), notes
 
 
 def replace_signature_tags(markdown: str) -> tuple[str, int]:
