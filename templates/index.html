@@ -408,7 +408,9 @@
                      min="{{ control.min }}" max="{{ control.max }}" step="{{ control.step }}" required>
             </label>
             {% endfor %}
-
+            <input type="hidden" name="indent_opening_paragraphs" value="0">
+            <label class="check"><input type="checkbox" name="indent_opening_paragraphs" value="1"
+                {% if typography_defaults.indent_opening_paragraphs %}checked{% endif %}> {{ presentation_toggles.indent_opening_paragraphs }}</label>
           </section>
           <section class="settings-card" aria-label="Page layout">
             <h3>Page layout</h3>
