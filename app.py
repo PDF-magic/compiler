@@ -43,7 +43,7 @@ app.config["MAX_CONTENT_LENGTH"] = 20 * 1024 * 1024
 
 LETTERHEAD_PRESETS = {
     "whydrs": Path(app.static_folder) / "letterheads" / "whydrsLogo.svg",
-    "blocktransfer": Path(app.static_folder) / "letterheads" / "blocktransferLogo.svg",
+    "blocktransfer": Path(app.static_folder) / "letterheads" / "blocktransferLogo.png",
 }
 
 
@@ -348,10 +348,11 @@ def render_pdf():
             logo = LETTERHEAD_PRESETS[preset]
             if not logo.exists():
                 return jsonify({"error": f"Letterhead preset asset is missing: {preset}"}), 500
-            # Render the bundled SVG for the image pipeline; no raster asset is required.
-            with pymupdf.open(logo) as artwork:
-                logo = internal_assets / "preset-logo.png"
-                artwork[0].get_pixmap(matrix=pymupdf.Matrix(2, 2), alpha=True).save(logo)
+            # Raster presets can go directly to the image pipeline.
+            if logo.suffix.lower() == ".svg":
+                with pymupdf.open(logo) as artwork:
+                    logo = internal_assets / "preset-logo.png"
+                    artwork[0].get_pixmap(matrix=pymupdf.Matrix(2, 2), alpha=True).save(logo)
 
         signature = None
         signature_upload = request.files.get("signature")

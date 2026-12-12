@@ -35,13 +35,19 @@ class LetterheadPresetTests(unittest.TestCase):
             self.assertTrue(pdf[0].get_images())
 
     def test_blocktransfer_preset_asset_is_renderable(self):
-        svg = LETTERHEAD_PRESETS["blocktransfer"]
-        self.assertEqual(svg.suffix, ".svg")
-        self.assertTrue(svg.exists())
-        with pymupdf.open(svg) as artwork:
-            self.assertGreater(artwork[0].rect.width, artwork[0].rect.height)
-            pixmap = artwork[0].get_pixmap(alpha=True)
-            self.assertTrue(any(pixmap.samples[3::4]))
+        png = LETTERHEAD_PRESETS["blocktransfer"]
+        self.assertEqual(png.suffix, ".png")
+        self.assertTrue(png.exists())
+        with Image.open(png) as artwork:
+            self.assertEqual(artwork.format, "PNG")
+            self.assertGreater(artwork.width, artwork.height)
+            self.assertIsNotNone(artwork.convert("RGBA").getchannel("A").getbbox())
+        preview = self.client.get("/static/letterheads/blocktransferLogo.png")
+        self.assertEqual(preview.status_code, 200)
+        self.assertEqual(preview.mimetype, "image/png")
+        self.assertEqual(preview.data, png.read_bytes())
+        script = self.client.get("/static/letterheadPresets.js")
+        self.assertIn(b"/static/letterheads/blocktransferLogo.png", script.data)
 
     def test_blocktransfer_preset_renders_pdf(self):
         response = self.client.post(
@@ -60,7 +66,7 @@ class LetterheadPresetTests(unittest.TestCase):
         with patch("app.pymupdf.open") as open_svg:
             response = self.client.post(
                 "/render",
-                data={"markdown": "# Test", "letterhead_preset": "blocktransfer", "logo": (logo, "logo.png")},
+                data={"markdown": "# Test", "letterhead_preset": "whydrs", "logo": (logo, "logo.png")},
             )
         self.assertEqual(response.status_code, 200)
         open_svg.assert_not_called()
