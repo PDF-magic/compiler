@@ -22,7 +22,7 @@ import weakref
 from PIL import Image as PILImage
 from PIL import ImageChops, ImageDraw, ImageOps
 from reportlab.lib import colors
-from reportlab.lib.enums import TA_CENTER, TA_RIGHT
+from reportlab.lib.enums import TA_CENTER, TA_LEFT, TA_RIGHT
 from reportlab.lib.pagesizes import LETTER
 from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
 from reportlab.lib.units import inch
@@ -429,7 +429,7 @@ class PdfRenderer:
         self.output = output
         self.logo = logo
         self.signature = signature
-        if signature_alignment not in {"default", "right"}:
+        if signature_alignment not in {"default", "center", "right"}:
             raise ValueError("Unknown signature block alignment.")
         self.signature_alignment = signature_alignment
         self.wordmark = wordmark
@@ -1291,9 +1291,12 @@ class PdfRenderer:
         ).strip()
 
     def align_signature_blocks(self, story):
-        """Right-align short closing paragraphs surrounding a real signature tag."""
-        if self.signature_alignment != "right":
-            return
+        """Align short closing paragraphs surrounding a real signature tag."""
+        alignment, image_alignment = {
+            "default": (TA_LEFT, "LEFT"),
+            "center": (TA_CENTER, "CENTER"),
+            "right": (TA_RIGHT, "RIGHT"),
+        }[self.signature_alignment]
 
         def closing_text(item):
             if not isinstance(item, RefParagraph) or item.outline or item.footnote_refs:
@@ -1308,14 +1311,14 @@ class PdfRenderer:
 
         def align_text(item):
             item.style = ParagraphStyle(
-                "SignatureTextX", parent=item.style, alignment=TA_RIGHT,
+                "SignatureTextX", parent=item.style, alignment=alignment,
                 leftIndent=0, rightIndent=0, firstLineIndent=0,
             )
 
         for index, item in enumerate(story):
             if not isinstance(item, SignatureImage):
                 continue
-            item.hAlign = "RIGHT"
+            item.hAlign = image_alignment
             start = index
             if index:
                 preceding = closing_text(story[index - 1])
@@ -1707,8 +1710,8 @@ def main() -> int:
         type=Path,
         help="Optional handwritten signature image used by [[signature]] tags",
     )
-    parser.add_argument("--signature-alignment", choices=("default", "right"), default="default",
-                        help="Right-align the signature, closing, and signer details")
+    parser.add_argument("--signature-alignment", choices=("default", "center", "right"), default="default",
+                        help="Align the signature, closing, and signer details (default: left)")
     parser.add_argument(
         "--wordmark",
         help="Text wordmark used when no logo file is supplied",

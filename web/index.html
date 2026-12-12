@@ -698,10 +698,11 @@
           </div>
           <label>Signature block alignment
             <select name="signature_alignment">
-              <option value="default">Existing layout</option>
-              <option value="right">Right-aligned closing block</option>
+              <option value="default">Default (left)</option>
+              <option value="center">Center</option>
+              <option value="right">Right</option>
             </select>
-            <small>Align the closing, signing line, signature, and short signer details with the right body margin (PDF only).</small>
+            <small>Align the closing, signing line, signature, and short signer details together (PDF only).</small>
           </label>
           <div class="full">
             <small>Put <code>[[signature]]</code> on its own line in Markdown. The tag renders a short signing line and, when supplied, places this image on it. Keep “Sincerely,” your name, title, and other sign-off text in the Markdown itself.</small>
@@ -1309,7 +1310,7 @@
   });
   function openCompletedPdf() {
     const preview = window.open(preparedPdf, '_blank');
-    if (preview) {
+    if (preview && !preview.closed) {
       preview.opener = null;
       openPdfLink.hidden = true;
       compileStatus.textContent = 'PDF generated and opened in a new tab.';

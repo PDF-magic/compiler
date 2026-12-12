@@ -128,10 +128,48 @@ class SignatureSectionTests(unittest.TestCase):
                         self.assertGreater(bounds.x0, right - 200)
                         self.assertAlmostEqual(bounds.width, 152, places=2)
 
+    def test_left_and_center_align_the_entire_closing(self):
+        from reportlab.lib.enums import TA_LEFT, TA_CENTER
+        from compiler.firstPageLayout import FirstPagePdfRenderer
+
+        with TemporaryDirectory() as temp:
+            root = Path(temp)
+            source = root / "letter.md"
+            source.write_text(
+                "Ordinary body paragraph.\n\nIn good faith,\n\n[[signature]]\n\n"
+                "Signer Name\n\nChief Compliance Officer\n\n## Appendix\n\nAnother body paragraph.",
+                encoding="utf-8",
+            )
+            for renderer_class in (PdfRenderer, ConfiguredPdfRenderer, FirstPagePdfRenderer):
+                for mode, paragraph_alignment, image_alignment in (
+                    ("default", TA_LEFT, "LEFT"), ("center", TA_CENTER, "CENTER"),
+                ):
+                    with self.subTest(renderer=renderer_class.__name__, mode=mode):
+                        renderer = renderer_class(
+                            source, root / f"{renderer_class.__name__}-{mode}.pdf",
+                            signature_alignment=mode,
+                        )
+                        try:
+                            expected = {"In good faith,", "Signer Name", "Chief Compliance Officer"}
+                            for item in renderer.build_story():
+                                if isinstance(item, FlowableImage):
+                                    self.assertEqual(item.hAlign, image_alignment)
+                                elif hasattr(item, "getPlainText"):
+                                    if item.getPlainText() in expected:
+                                        self.assertEqual(item.style.alignment, paragraph_alignment)
+                                        self.assertEqual(item.style.firstLineIndent, 0)
+                                    elif item.getPlainText() in {"Ordinary body paragraph.", "Another body paragraph."}:
+                                        self.assertNotEqual(item.style.name, "SignatureTextX")
+                        finally:
+                            renderer._cleanup_signature_asset()
+
     def test_web_signature_alignment_option(self):
         from app import app
         client = app.test_client()
-        self.assertIn(b'name="signature_alignment"', client.get("/").data)
+        html = client.get("/").data
+        self.assertIn(b'name="signature_alignment"', html)
+        self.assertIn(b'value="default">Default (left)', html)
+        self.assertIn(b'value="center">Center', html)
         response = client.post("/render", data={
             "markdown": "In good faith,\n\n[[signature]]\n\nSigner Name\n\nSteward",
             "signature_alignment": "right",
@@ -142,6 +180,17 @@ class SignatureSectionTests(unittest.TestCase):
             edges = [page.search_for(text)[0].x1 for text in
                      ("In good faith,", "Signer Name", "Steward")]
             self.assertAlmostEqual(max(edges), min(edges), delta=1)
+        response = client.post("/render", data={
+            "markdown": "In good faith,\n\n[[signature]]\n\nSigner Name\n\nSteward",
+            "signature_alignment": "center",
+        })
+        self.assertEqual(response.status_code, 200)
+        with fitz.open(stream=response.data, filetype="pdf") as document:
+            page = document[0]
+            bounds = [page.search_for(text)[0] for text in
+                      ("In good faith,", "Signer Name", "Steward")]
+            centers = [(rect.x0 + rect.x1) / 2 for rect in bounds]
+            self.assertAlmostEqual(max(centers), min(centers), delta=1)
         self.assertEqual(client.post("/render", data={
             "markdown": "Body", "signature_alignment": "invalid",
         }).status_code, 400)
