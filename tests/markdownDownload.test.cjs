@@ -96,17 +96,18 @@ async function testCompileErrorNotification() {
   }, removeAttribute(name) {
     delete this.attributes[name];
   } };
+  const revoked = [];
   const context = vm.createContext({
     compileError, compileErrorMessage, compileStatus, renderButton, form,
     compileProgress, compileProgressLabel, openPdfLink,
-    compileVersion: 0, preparedPdf: null, compileRequest: undefined,
+    compileVersion: 0, preparedPdf: null, previewPdfUrl: null, compileRequest: undefined,
     AbortController, hasDocument: () => true, isWord: () => false,
     documentFormData: () => ({}),
     document: { getElementById: id => {
       assert.equal(id, 'dismiss-compile-error');
       return { addEventListener: (type, handler) => { callbacks[type] = handler; } };
     } },
-    URL: { createObjectURL: () => 'blob:pdf', revokeObjectURL() {} },
+    URL: { createObjectURL: () => 'blob:pdf', revokeObjectURL(url) { revoked.push(url); } },
   });
   vm.runInContext(html.slice(start, end), context);
   const runCompile = () => vm.runInContext('prepareCompilation()', context);
@@ -144,6 +145,18 @@ async function testCompileErrorNotification() {
   vm.runInContext('invalidateCompilation()', context);
   assert.equal(compileError.hidden, true);
   assert.equal(context.preparedPdf, null);
+  assert.deepEqual(revoked, ['blob:pdf']);
+  // Editing settings must not revoke a PDF still displayed in an open pane.
+  context.preparedPdf = 'blob:displayed';
+  context.previewPdfUrl = 'blob:displayed';
+  vm.runInContext('invalidateCompilation()', context);
+  assert.equal(context.preparedPdf, null);
+  assert.deepEqual(revoked, ['blob:pdf']);
+  // Failed regeneration must leave the displayed URL intact.
+  context.fetch = async () => ({ ok: false, json: async () => ({ error: 'Render failed' }) });
+  await runCompile();
+  assert.equal(context.previewPdfUrl, 'blob:displayed');
+  assert.deepEqual(revoked, ['blob:pdf']);
   // A stale, aborted request must not resurrect a dismissed error.
   let reject;
   context.fetch = () => new Promise((resolve, rejectRequest) => { reject = rejectRequest; });

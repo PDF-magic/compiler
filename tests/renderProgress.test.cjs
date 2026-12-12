@@ -37,28 +37,69 @@ assert.ok(compileIndex >= 0 && openIndex > compileIndex,
 
 // Exercise the actual preview function with supported and blocked opening.
 const vm = require('node:vm');
-const openStart = html.indexOf('  function openCompletedPdf() {');
+const openStart = html.indexOf('  function rememberPdfPreview(preview) {');
 const openEnd = html.indexOf('\n  let submitting = false;', openStart);
 assert.ok(openStart >= 0 && openEnd > openStart);
 const calls = [];
-const preview = { closed: false, opener: {} };
+const navigations = [];
+const revoked = [];
+const preview = { closed: false, opener: {}, location: {
+  replace(url) { navigations.push(url); },
+} };
 let result = preview;
+let manualClick;
 const context = vm.createContext({
   preparedPdf: 'blob:completed-pdf',
-  openPdfLink: { hidden: true },
+  pdfPreview: null,
+  previewPdfUrl: null,
+  isWord: () => false,
+  openPdfLink: { hidden: true, addEventListener(type, handler) {
+    assert.equal(type, 'click');
+    manualClick = handler;
+  } },
   compileStatus: { textContent: '' },
   window: { open(...args) { calls.push(args); return result; } },
+  URL: { revokeObjectURL(url) { revoked.push(url); } },
 });
 vm.runInContext(html.slice(openStart, openEnd), context);
-assert.equal(vm.runInContext('openCompletedPdf()', context), true);
+const open = () => vm.runInContext('openCompletedPdf()', context);
+assert.equal(open(), true);
 assert.deepEqual(calls[0], ['blob:completed-pdf', '_blank', 'popup=0,split,splitposition=right']);
 assert.equal(preview.opener, null);
 assert.equal(context.openPdfLink.hidden, true);
 assert.equal(context.compileStatus.textContent, 'PDF generated and opened.');
+context.preparedPdf = 'blob:regenerated-pdf';
+assert.equal(open(), true);
+assert.deepEqual(navigations, ['blob:regenerated-pdf']);
+assert.equal(calls.length, 1, 'Regeneration must reuse the original pane.');
+assert.deepEqual(revoked, ['blob:completed-pdf']);
+assert.equal(context.previewPdfUrl, 'blob:regenerated-pdf');
+assert.equal(open(), true);
+assert.equal(navigations.length, 1, 'A cached PDF does not need to navigate again.');
+// If the existing PDF viewer cannot be navigated, retain the prior URL when the new tab is blocked.
+preview.location.replace = () => { throw new Error('Navigation blocked'); };
+context.preparedPdf = 'blob:third-pdf';
 result = null;
-assert.equal(vm.runInContext('openCompletedPdf()', context), false);
+assert.equal(open(), false);
 assert.equal(context.openPdfLink.hidden, false);
-assert.equal(context.openPdfLink.href, 'blob:completed-pdf');
+assert.equal(context.openPdfLink.href, 'blob:third-pdf');
 assert.match(context.compileStatus.textContent, /blocked/);
+assert.deepEqual(revoked, ['blob:completed-pdf']);
+// Closed panes and manual retries open and track a fresh pane.
+preview.closed = true;
+const replacement = { closed: false, opener: {}, location: {
+  replace(url) { navigations.push(url); },
+} };
+result = replacement;
+let prevented = false;
+manualClick({ button: 0, preventDefault() { prevented = true; } });
+assert.equal(prevented, true);
+assert.equal(context.pdfPreview, replacement);
+assert.deepEqual(revoked, ['blob:completed-pdf', 'blob:regenerated-pdf']);
+context.preparedPdf = 'blob:fourth-pdf';
+assert.equal(open(), true);
+assert.equal(navigations.at(-1), 'blob:fourth-pdf');
+assert.equal(calls.length, 3);
+assert.equal(context.openPdfLink.hidden, true);
 
 console.log('Main-page PDF progress, delayed split-view request, normal-tab fallback, and reduced-motion coverage passed.');
