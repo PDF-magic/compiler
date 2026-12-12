@@ -61,7 +61,7 @@ class MarkdownFormattingOptInTests(unittest.TestCase):
         response = self.client.get("/")
         self.assertEqual(response.status_code, 200)
         html = response.get_data(as_text=True)
-        self.assertIn('id="download-formatted-markdown" type="checkbox"', html)
+        self.assertRegex(html, r'<input[^>]*id="download-formatted-markdown"[^>]*type="checkbox"')
         self.assertIn('id="render-button"', html)
         self.assertIn('Download formatted Markdown (.md) after PDF (optional)', html)
         self.assertIn('The original source remains unchanged', html)
