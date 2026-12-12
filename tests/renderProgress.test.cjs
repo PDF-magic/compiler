@@ -18,7 +18,8 @@ assert.match(html, /setCompileProgress\(renderingLabel\)/);
 assert.match(html, /setCompileProgress\('Finalizing document…'\)/);
 
 assert.match(html, /function openCompletedPdf\(\)/);
-assert.match(html, /window\.open\(preparedPdf, '_blank'\)/);
+assert.match(html, /window\.open\(preparedPdf, '_blank', 'popup=0,split,splitposition=right'\)/);
+assert.match(html, /id="open-completed-pdf"[^>]*target="_blank"[^>]*windowfeatures="split,splitposition=right"/);
 assert.match(html, /openPdfLink\.href = preparedPdf/);
 assert.match(html, /openPdfLink\.hidden = false/);
 assert.match(html, /Open completed PDF/);
@@ -34,4 +35,30 @@ const openIndex = submitHandler.indexOf('openCompletedPdf()');
 assert.ok(compileIndex >= 0 && openIndex > compileIndex,
   'The completed PDF must open only after document generation finishes.');
 
-console.log('Main-page PDF progress, delayed tab opening, popup fallback, and reduced-motion coverage passed.');
+// Exercise the actual preview function with supported and blocked opening.
+const vm = require('node:vm');
+const openStart = html.indexOf('  function openCompletedPdf() {');
+const openEnd = html.indexOf('\n  let submitting = false;', openStart);
+assert.ok(openStart >= 0 && openEnd > openStart);
+const calls = [];
+const preview = { closed: false, opener: {} };
+let result = preview;
+const context = vm.createContext({
+  preparedPdf: 'blob:completed-pdf',
+  openPdfLink: { hidden: true },
+  compileStatus: { textContent: '' },
+  window: { open(...args) { calls.push(args); return result; } },
+});
+vm.runInContext(html.slice(openStart, openEnd), context);
+assert.equal(vm.runInContext('openCompletedPdf()', context), true);
+assert.deepEqual(calls[0], ['blob:completed-pdf', '_blank', 'popup=0,split,splitposition=right']);
+assert.equal(preview.opener, null);
+assert.equal(context.openPdfLink.hidden, true);
+assert.equal(context.compileStatus.textContent, 'PDF generated and opened.');
+result = null;
+assert.equal(vm.runInContext('openCompletedPdf()', context), false);
+assert.equal(context.openPdfLink.hidden, false);
+assert.equal(context.openPdfLink.href, 'blob:completed-pdf');
+assert.match(context.compileStatus.textContent, /blocked/);
+
+console.log('Main-page PDF progress, delayed split-view request, normal-tab fallback, and reduced-motion coverage passed.');

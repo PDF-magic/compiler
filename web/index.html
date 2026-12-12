@@ -964,8 +964,8 @@
         </div>
       </div>
       <p id="compile-status" role="status" aria-live="polite">Add a document, adjust settings, then click Compile PDF.</p>
-      <a id="open-completed-pdf" class="open-pdf-link" href="" target="_blank" rel="noopener noreferrer" hidden>Open completed PDF</a>
-      <small>The completed PDF opens in a new tab after rendering finishes. If your browser blocks the new tab, use the link shown here. Word exports download when ready; formatted Markdown downloads afterward if selected. The original source remains unchanged.</small>
+      <a id="open-completed-pdf" class="open-pdf-link" href="" target="_blank" windowfeatures="split,splitposition=right" rel="noopener noreferrer" hidden>Open completed PDF</a>
+      <small>After rendering finishes, the compiler requests a split view beside this page, or a normal new tab if unavailable. If your browser blocks opening, use the link shown here. Word exports download when ready; formatted Markdown downloads afterward if selected. The original source remains unchanged.</small>
     </div>
   </form>
 </main>
@@ -1309,11 +1309,12 @@
     if (event.target !== formattedMarkdownOption) invalidateCompilation();
   });
   function openCompletedPdf() {
-    const preview = window.open(preparedPdf, '_blank');
+    // Request a native split; popup=0 preserves normal tab behavior in older browsers.
+    const preview = window.open(preparedPdf, '_blank', 'popup=0,split,splitposition=right');
     if (preview && !preview.closed) {
       preview.opener = null;
       openPdfLink.hidden = true;
-      compileStatus.textContent = 'PDF generated and opened in a new tab.';
+      compileStatus.textContent = 'PDF generated and opened.';
       return true;
     }
     openPdfLink.href = preparedPdf;
