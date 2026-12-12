@@ -5,6 +5,7 @@ import unittest
 from reportlab.platypus import Paragraph
 
 from pdfCompiler import PdfRenderer
+from compiler.typographyRenderer import TypographyPdfRenderer
 
 
 class PlaintextLinkTests(unittest.TestCase):
@@ -83,6 +84,27 @@ class PlaintextLinkTests(unittest.TestCase):
             self.assertTrue(targets)
             self.assertTrue(all(target == url for target in targets))
             self.assertTrue(rendered.endswith("</link>!"))
+
+
+    def test_long_plaintext_url_wraps_within_page_frame(self):
+        url = "https://stellar.expert/explorer/public/account/GD2OUJ4QKAPESM2NVGREBZTLFJYMLPCGSUHZVRMTQMF5T34"
+
+        for renderer_class in (PdfRenderer, TypographyPdfRenderer):
+            with self.subTest(renderer=renderer_class.__name__), TemporaryDirectory() as temp:
+                root = Path(temp)
+                source = root / "source.md"
+                source.write_text("## Body\\n\\nText", encoding="utf-8")
+                renderer = renderer_class(source, root / "output.pdf")
+                rendered, _ = renderer.markdown_inline(f"See {url}.")
+                paragraph = Paragraph(rendered, renderer.styles["BodyX"])
+                available_width = renderer.page_width - renderer.left - renderer.right
+                _, height = paragraph.wrap(available_width, renderer.page_height)
+
+                self.assertGreater(height, renderer.styles["BodyX"].leading)
+                self.assertLessEqual(paragraph._width_max, available_width)
+                self.assertEqual(paragraph.getPlainText(), f"See {url}.")
+                self.assertEqual(self.link_targets(rendered, renderer), [url])
+                self.assertTrue(renderer.styles["FootX"].splitLongWords)
 
 
 if __name__ == "__main__":

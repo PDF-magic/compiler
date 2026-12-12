@@ -651,6 +651,10 @@ class PdfRenderer:
                 spaceAfter=4,
             )
         )
+        # ReportLab otherwise lets long unbroken tokens extend past the frame.
+        # Split them so raw URLs and other long text stay within page margins.
+        for style in styles.byName.values():
+            style.splitLongWords = 1
         return styles
 
     @staticmethod
