@@ -212,6 +212,67 @@
     #render-button { background: var(--surface-subtle); color: var(--muted); opacity: 1; }
     #render-button.ready { background: #2E732E; color: white; }
     #compile-status { margin: 12px 0 0; color: var(--muted); font-size: 13px; }
+    .compile-progress {
+      display: grid;
+      gap: 10px;
+      max-width: 420px;
+      margin: 14px auto 0;
+      padding: 12px 14px;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      background: var(--surface-subtle);
+      text-align: left;
+    }
+    .compile-progress[hidden] { display: none; }
+    .compile-progress-heading {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      color: var(--text);
+      font-size: 13px;
+      font-weight: 650;
+    }
+    .compile-progress-spinner {
+      width: 16px;
+      height: 16px;
+      flex: 0 0 16px;
+      border: 2px solid var(--border);
+      border-top-color: var(--progress);
+      border-radius: 50%;
+      animation: compile-spinner .8s linear infinite;
+    }
+    .compile-progress-track {
+      height: 6px;
+      overflow: hidden;
+      border-radius: 999px;
+      background: var(--border);
+    }
+    .compile-progress-indicator {
+      width: 32%;
+      height: 100%;
+      border-radius: inherit;
+      background: var(--progress);
+      animation: compile-progress-sweep 1.5s ease-in-out infinite;
+    }
+    @keyframes compile-spinner { to { transform: rotate(360deg); } }
+    @keyframes compile-progress-sweep {
+      from { transform: translateX(-120%); }
+      to { transform: translateX(320%); }
+    }
+    .open-pdf-link {
+      display: inline-flex;
+      margin-top: 10px;
+      padding: 8px 12px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      background: var(--surface);
+      color: var(--text);
+      font-size: 13px;
+      font-weight: 650;
+      text-decoration: none;
+    }
+    .open-pdf-link:hover { text-decoration: underline; }
+    .open-pdf-link[hidden] { display: none; }
     .compile-error {
       position: fixed;
       left: 16px;
@@ -238,6 +299,11 @@
     .compile-error button { flex: 0 0 auto; padding: 0 4px; background: transparent; color: inherit; font-size: 18px; line-height: 1; }
     @media (max-width: 720px) {
       .compile-error { left: 10px; bottom: 56px; max-width: calc(100% - 20px); }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .compile-progress-spinner,
+      .compile-progress-indicator { animation: none; }
+      .compile-progress-indicator { width: 100%; opacity: .28; }
     }
     .secondary { border-color: var(--border); background: var(--surface); color: var(--text); }
     .theme-toggle { flex: 0 0 auto; padding: 8px 10px; border-color: var(--border); background: var(--surface); color: var(--text); box-shadow: 0 3px 10px var(--shadow); }
@@ -318,7 +384,7 @@
   <p class="intro">Configurations include compiler settings and uploaded assets (including signatures and previous PDFs). Share them only with trusted recipients. Markdown and document folders are kept separately.</p>
   <p id="config-status" class="intro" role="status" aria-live="polite"></p>
 
-  <form id="compiler-form" action="/render" method="post" enctype="multipart/form-data" target="_blank">
+  <form id="compiler-form" action="/render" method="post" enctype="multipart/form-data">
     <div class="wizard">
       <div class="wizard-progress" aria-live="polite">
         <div class="wizard-progress-row">
@@ -887,8 +953,18 @@
     <div class="compile-actions">
       <label class="check" id="formatted-markdown-row"><input id="download-formatted-markdown" name="download_formatted_markdown" type="checkbox"> Download formatted Markdown (.md) after PDF (optional)</label>
       <button id="render-button" type="submit" aria-describedby="compile-status" disabled>Compile PDF</button>
+      <div id="compile-progress" class="compile-progress" hidden>
+        <div class="compile-progress-heading">
+          <span class="compile-progress-spinner" aria-hidden="true"></span>
+          <span id="compile-progress-label">Preparing document…</span>
+        </div>
+        <div class="compile-progress-track" role="progressbar" aria-label="Document generation progress" aria-valuetext="In progress">
+          <div class="compile-progress-indicator" aria-hidden="true"></div>
+        </div>
+      </div>
       <p id="compile-status" role="status" aria-live="polite">Add a document, adjust settings, then click Compile PDF.</p>
-      <small>The PDF opens first. If selected, a separate normalized Markdown file downloads afterward. The original source remains unchanged.</small>
+      <a id="open-completed-pdf" class="open-pdf-link" href="" target="_blank" rel="noopener noreferrer" hidden>Open completed PDF</a>
+      <small>The completed PDF opens in a new tab after rendering finishes. If your browser blocks the new tab, use the link shown here. Word exports download when ready; formatted Markdown downloads afterward if selected. The original source remains unchanged.</small>
     </div>
   </form>
 </main>
@@ -986,6 +1062,9 @@
   const renderButton = document.getElementById('render-button');
   let currentStep = 0;
   const compileStatus = document.getElementById('compile-status');
+  const compileProgress = document.getElementById('compile-progress');
+  const compileProgressLabel = document.getElementById('compile-progress-label');
+  const openPdfLink = document.getElementById('open-completed-pdf');
   const compileError = document.getElementById('compile-error');
   const compileErrorMessage = document.getElementById('compile-error-message');
   let preparedPdf = null;
@@ -1118,8 +1197,21 @@
     compileErrorMessage.textContent = '';
   }
 
+  function setCompileProgress(label) {
+    const active = Boolean(label);
+    compileProgress.hidden = !active;
+    if (active) {
+      compileProgressLabel.textContent = label;
+      form.setAttribute('aria-busy', 'true');
+    } else {
+      form.removeAttribute('aria-busy');
+    }
+  }
+
   function showCompileError(message) {
     const detail = message || 'Compilation failed. Check your document and settings.';
+    setCompileProgress('');
+    openPdfLink.hidden = true;
     compileStatus.textContent = detail;
     compileError.hidden = false;
     compileErrorMessage.textContent = detail;
@@ -1137,11 +1229,15 @@
 
   function invalidateCompilation() {
     clearCompileError();
+    setCompileProgress('');
+    openPdfLink.hidden = true;
+    openPdfLink.removeAttribute('href');
     compileVersion += 1;
     compileRequest?.abort();
     if (preparedPdf) URL.revokeObjectURL(preparedPdf);
     preparedPdf = null;
     renderButton.disabled = !hasDocument();
+    renderButton.textContent = isWord() ? 'Export Word' : 'Compile PDF';
     renderButton.classList.remove('ready');
     compileStatus.textContent = hasDocument()
       ? (isWord() ? 'Click Export Word to compile this editable document.' : 'Click Compile PDF to render with these settings.')
@@ -1151,6 +1247,8 @@
   async function prepareCompilation() {
     if (preparedPdf) return;
     clearCompileError();
+    openPdfLink.hidden = true;
+    openPdfLink.removeAttribute('href');
     if (!hasDocument()) {
       showCompileError('Upload a Markdown file or paste text in Document.');
       return;
@@ -1165,9 +1263,14 @@
     const request = new AbortController();
     compileRequest = request;
     renderButton.disabled = true;
-    compileStatus.textContent = isWord() ? 'Compiling Word document…' : 'Compiling PDF…';
+    setCompileProgress('Preparing document…');
+    compileStatus.textContent = 'Preparing document…';
     try {
-      const response = await fetch('/render', { method: 'POST', body: documentFormData(), signal: request.signal });
+      const data = documentFormData();
+      const renderingLabel = isWord() ? 'Rendering Word document…' : 'Rendering PDF…';
+      setCompileProgress(renderingLabel);
+      compileStatus.textContent = renderingLabel;
+      const response = await fetch('/render', { method: 'POST', body: data, signal: request.signal });
       if (!response.ok) {
         const error = await response.json().catch(() => ({}));
         throw new Error(error.error || 'Compilation failed. Check your document and settings.');
@@ -1176,12 +1279,14 @@
       if (!response.headers.get('content-type')?.includes(expected)) {
         throw new Error('The server did not return the selected format. Please try again.');
       }
-      const pdf = await response.blob();
+      setCompileProgress('Finalizing document…');
+      compileStatus.textContent = 'Finalizing document…';
+      const documentBlob = await response.blob();
       if (version !== compileVersion || request.signal.aborted) return;
-      preparedPdf = URL.createObjectURL(pdf);
-      renderButton.disabled = false;
+      preparedPdf = URL.createObjectURL(documentBlob);
       renderButton.classList.add('ready');
-      compileStatus.textContent = isWord() ? 'Word document compiled. Click Export Word to download again.' : 'PDF compiled. Click Compile PDF to reopen it.';
+      setCompileProgress('');
+      compileStatus.textContent = isWord() ? 'Word document compiled. Ready to download.' : 'PDF compiled. Opening a new tab…';
     } catch (error) {
       if (version !== compileVersion || request.signal.aborted) return;
       showCompileError(error.message);
@@ -1202,40 +1307,51 @@
   form.addEventListener('change', event => {
     if (event.target !== formattedMarkdownOption) invalidateCompilation();
   });
+  function openCompletedPdf() {
+    const preview = window.open(preparedPdf, '_blank');
+    if (preview) {
+      preview.opener = null;
+      openPdfLink.hidden = true;
+      compileStatus.textContent = 'PDF generated and opened in a new tab.';
+      return true;
+    }
+    openPdfLink.href = preparedPdf;
+    openPdfLink.hidden = false;
+    compileStatus.textContent = 'PDF generated, but your browser blocked the new tab. Use the link below to open it.';
+    return false;
+  }
+
   let submitting = false;
   form.addEventListener('submit', async event => {
     event.preventDefault();
     if (submitting) return;
     submitting = true;
     const wordExport = isWord();
-    // Open the PDF tab synchronously before any awaits to avoid popup blockers.
-    const preview = wordExport ? null : window.open('about:blank', '_blank');
-    if (preview) preview.opener = null;
+    const alreadyPrepared = Boolean(preparedPdf);
+    renderButton.disabled = true;
+    renderButton.textContent = wordExport ? 'Exporting Word…' : alreadyPrepared ? 'Opening PDF…' : 'Generating PDF…';
+    if (alreadyPrepared && !wordExport) compileStatus.textContent = 'Opening completed PDF…';
     try {
       if (!preparedPdf) await prepareCompilation();
-      if (!preparedPdf) {
-        preview?.close();
-        return;
-      }
+      if (!preparedPdf) return;
       if (wordExport) {
         downloadWord(preparedPdf);
+        compileStatus.textContent = 'Word document downloaded.';
         return;
       }
-      if (!preview || preview.closed) {
-        compileStatus.textContent = 'PDF compiled, but the preview was blocked. Allow popups and click Compile PDF again.';
-        return;
-      }
-      preview.location.replace(preparedPdf);
-      // Explicit opt-in only: keep formatting separate from the PDF renderer.
+      const opened = openCompletedPdf();
       if (formattedMarkdownOption.checked) {
         try {
+          compileStatus.textContent = `${opened ? 'PDF opened' : 'PDF ready'}. Downloading formatted Markdown…`;
           await window.PdfMarkdownDownload.downloadFormattedMarkdown(documentFormData());
         } catch (error) {
-          compileStatus.textContent = `PDF opened, but the formatted Markdown download failed: ${error.message}`;
+          compileStatus.textContent = `${opened ? 'PDF opened' : 'PDF ready'}, but the formatted Markdown download failed: ${error.message}`;
         }
       }
     } finally {
       submitting = false;
+      renderButton.disabled = !hasDocument();
+      renderButton.textContent = isWord() ? 'Export Word' : 'Compile PDF';
     }
   });
 
