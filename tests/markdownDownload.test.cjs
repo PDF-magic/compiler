@@ -12,7 +12,8 @@ async function run() {
   assert.match(html, /<input[^>]*id="download-formatted-markdown"[^>]*type="checkbox"/);
   assert.doesNotMatch(html, /id="download-formatted-markdown"[^>]*\bchecked\b/);
   assert.match(html, /if \(formattedMarkdownOption.checked\) \{/);
-  assert.match(html, /preview\.location\.replace\(preparedPdf\);[\s\S]*if \(formattedMarkdownOption.checked\)/);
+  assert.match(html, /openCompletedPdf\(\);[\s\S]*if \(formattedMarkdownOption.checked\)/);
+  assert.doesNotMatch(html, /window\.open\('about:blank'/);
   assert.match(html, /if \(wordExport\) \{[\s\S]*downloadWord\(preparedPdf\);[\s\S]*return;[\s\S]*if \(formattedMarkdownOption.checked\)/);
   assert.doesNotMatch(html, /formaction="\/format"/);
 
@@ -65,7 +66,7 @@ async function run() {
     }),
   };
   await assert.rejects(downloadFormattedMarkdown(formData, wrongTypeDependencies), /did not return a Markdown file/);
-  console.log('Optional Markdown download, separate filename, and PDF-first sequencing passed.');
+  console.log('Optional Markdown download, separate filename, and completed-PDF sequencing passed.');
 }
 async function testCompileErrorNotification() {
   const vm = require('node:vm');
@@ -81,21 +82,32 @@ async function testCompileErrorNotification() {
   const compileErrorMessage = { textContent: '' };
   const compileStatus = { textContent: '' };
   const callbacks = {};
-  const renderButton = { disabled: false, classList: { add() {}, remove() {} } };
-  const form = { elements: [], addEventListener(type, handler, capture) {
+  const renderButton = { disabled: false, textContent: 'Compile PDF', classList: { add() {}, remove() {} } };
+  const compileProgress = { hidden: true };
+  const compileProgressLabel = { textContent: '' };
+  const openPdfLink = { hidden: true, href: '', removeAttribute(name) {
+    if (name === 'href') this.href = '';
+  } };
+  const form = { elements: [], attributes: {}, addEventListener(type, handler, capture) {
     assert.equal(capture, true);
     callbacks[type] = handler;
+  }, setAttribute(name, value) {
+    this.attributes[name] = value;
+  }, removeAttribute(name) {
+    delete this.attributes[name];
   } };
+  const revoked = [];
   const context = vm.createContext({
     compileError, compileErrorMessage, compileStatus, renderButton, form,
-    compileVersion: 0, preparedPdf: null, compileRequest: undefined,
+    compileProgress, compileProgressLabel, openPdfLink,
+    compileVersion: 0, preparedPdf: null, previewPdfUrl: null, compileRequest: undefined,
     AbortController, hasDocument: () => true, isWord: () => false,
     documentFormData: () => ({}),
     document: { getElementById: id => {
       assert.equal(id, 'dismiss-compile-error');
       return { addEventListener: (type, handler) => { callbacks[type] = handler; } };
     } },
-    URL: { createObjectURL: () => 'blob:pdf', revokeObjectURL() {} },
+    URL: { createObjectURL: () => 'blob:pdf', revokeObjectURL(url) { revoked.push(url); } },
   });
   vm.runInContext(html.slice(start, end), context);
   const runCompile = () => vm.runInContext('prepareCompilation()', context);
@@ -104,6 +116,8 @@ async function testCompileErrorNotification() {
   assert.equal(compileError.hidden, false);
   assert.equal(compileErrorMessage.textContent, '<server error>');
   assert.equal(compileStatus.textContent, '<server error>');
+  assert.equal(compileProgress.hidden, true);
+  assert.equal(form.attributes['aria-busy'], undefined);
   assert.equal(renderButton.disabled, false);
   callbacks.click();
   assert.equal(compileError.hidden, true);
@@ -126,9 +140,23 @@ async function testCompileErrorNotification() {
   await runCompile();
   assert.equal(compileError.hidden, true);
   assert.equal(context.preparedPdf, 'blob:pdf');
+  assert.equal(compileProgress.hidden, true);
+  assert.equal(openPdfLink.hidden, true);
   vm.runInContext('invalidateCompilation()', context);
   assert.equal(compileError.hidden, true);
   assert.equal(context.preparedPdf, null);
+  assert.deepEqual(revoked, ['blob:pdf']);
+  // Editing settings must not revoke a PDF still displayed in an open pane.
+  context.preparedPdf = 'blob:displayed';
+  context.previewPdfUrl = 'blob:displayed';
+  vm.runInContext('invalidateCompilation()', context);
+  assert.equal(context.preparedPdf, null);
+  assert.deepEqual(revoked, ['blob:pdf']);
+  // Failed regeneration must leave the displayed URL intact.
+  context.fetch = async () => ({ ok: false, json: async () => ({ error: 'Render failed' }) });
+  await runCompile();
+  assert.equal(context.previewPdfUrl, 'blob:displayed');
+  assert.deepEqual(revoked, ['blob:pdf']);
   // A stale, aborted request must not resurrect a dismissed error.
   let reject;
   context.fetch = () => new Promise((resolve, rejectRequest) => { reject = rejectRequest; });

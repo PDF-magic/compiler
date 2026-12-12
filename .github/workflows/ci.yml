@@ -34,3 +34,5 @@ jobs:
         run: node tests/configuration.test.cjs
       - name: Run optional Markdown download regression suite
         run: node tests/markdownDownload.test.cjs
+      - name: Run PDF generation progress regression suite
+        run: node tests/renderProgress.test.cjs
