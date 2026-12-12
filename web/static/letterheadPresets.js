@@ -25,7 +25,7 @@
 
     const bundled = {
       whydrs: { name: 'WhyDRS', path: '/static/letterheads/whydrsLogo.svg' },
-      blocktransfer: { name: 'BlockTransfer', path: '/static/letterheads/blocktransferLogo.svg' },
+      blocktransfer: { name: 'BlockTransfer', path: '/static/letterheads/blocktransferLogo.png' },
     };
     const selected = bundled[preset.value];
     if (selected) {

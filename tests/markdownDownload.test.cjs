@@ -9,7 +9,7 @@ async function run() {
   assert.equal(filenameFromDisposition(null), 'document-formatted.md');
 
   const html = fs.readFileSync(path.join(__dirname, '../web/index.html'), 'utf8');
-  assert.match(html, /id="download-formatted-markdown" type="checkbox"/);
+  assert.match(html, /<input[^>]*id="download-formatted-markdown"[^>]*type="checkbox"/);
   assert.doesNotMatch(html, /id="download-formatted-markdown"[^>]*\bchecked\b/);
   assert.match(html, /if \(formattedMarkdownOption.checked\) \{/);
   assert.match(html, /preview\.location\.replace\(preparedPdf\);[\s\S]*if \(formattedMarkdownOption.checked\)/);
