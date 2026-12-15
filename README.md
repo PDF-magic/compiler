@@ -32,7 +32,7 @@ The configurator accepts an uploaded Markdown file or pasted Markdown and lets y
 - output filename
 - PDF metadata beneath Letterhead: Title and Subject inherit the visible document title, Author inherits the wordmark, and each can be overridden independently
 - optional previous PDF upload that fills otherwise-unset Title, Author, Subject, and Keywords; manual metadata values take priority
-- automatic English word hyphenation in prose and footnotes
+- optional automatic English word hyphenation in prose and footnotes (Typography → Paragraphs; off by default)
 - Markdown document titles (`# Title`) and numbered section headings (`##` through `######`)
 - clickable Markdown link labels and bare HTTP(S) URLs
 - optional smart quotes in rendered text
@@ -215,6 +215,7 @@ Useful options:
 --author TEXT          set PDF author metadata
 --start-heading TEXT   compile only content after an exact Markdown heading
 --smart-quotes         use typographic quotes in rendered text
+--hyphenate            enable automatic English hyphenation (off by default)
 --quote-inline-number-footnotes   opt in to [11] notation inside [!QUOTE] blocks
 --quote-source-before-footnotes   put a quotation's source above its local footnotes
 --pdfa4                export verified PDF/A-4 (veraPDF required)

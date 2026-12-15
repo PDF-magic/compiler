@@ -484,6 +484,7 @@ def render_pdf():
                 subject=metadata_value("subject"),
                 keywords=metadata_value("keywords"),
                 smart_quotes=truthy("smart_quotes"),
+                hyphenate=truthy("hyphenate"),
                 quote_inline_number_footnotes=truthy("quote_inline_number_footnotes"),
                 quote_source_before_footnotes=truthy("quote_source_before_footnotes"),
                 repeated_footnotes=request.form.get("repeated_footnotes", "reuse"),

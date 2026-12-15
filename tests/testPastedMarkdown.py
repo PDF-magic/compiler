@@ -28,12 +28,17 @@ class PastedMarkdownTests(unittest.TestCase):
             self.assertIn("https://example.com/report_(2024)?a=1&b=2",
                           [link.get("uri") for page in pdf for link in page.get_links()])
 
-    def test_prose_has_dictionary_hyphenation_and_code_does_not(self):
+    def test_prose_has_opt_in_dictionary_hyphenation_and_code_does_not(self):
         with TemporaryDirectory() as temp:
             root = Path(temp)
             source = root / "source.md"
             source.write_text("# Title\n\nInternationalization\n\n```\n# Literal\n```", encoding="utf-8")
-            renderer = PdfRenderer(source, root / "output.pdf")
+            default_renderer = PdfRenderer(source, root / "output.pdf")
+            self.assertEqual(default_renderer.styles["BodyX"].hyphenationLang, "")
+            self.assertEqual(default_renderer.styles["FootX"].hyphenationLang, "")
+            self.assertEqual(default_renderer.build_story()[-1].style.hyphenationLang, "")
+
+            renderer = PdfRenderer(source, root / "output.pdf", hyphenate=True)
             self.assertEqual(renderer.styles["BodyX"].hyphenationLang, "en_US")
             self.assertEqual(renderer.styles["FootX"].hyphenationLang, "en_US")
             story = renderer.build_story()
