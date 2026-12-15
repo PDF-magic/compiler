@@ -412,6 +412,8 @@ class PdfRenderer:
         logo: Path | None = None,
         signature: Path | None = None,
         signature_alignment: str = "default",
+        signature_block_spacing: float = 0,
+        signature_line_spacing: float = 0,
         wordmark: str | None = None,
         title: str | None = None,
         author: str | None = None,
@@ -432,6 +434,12 @@ class PdfRenderer:
         if signature_alignment not in {"default", "center", "right"}:
             raise ValueError("Unknown signature block alignment.")
         self.signature_alignment = signature_alignment
+        for name, value in (("Space before sign-off", signature_block_spacing),
+                            ("Space before signature", signature_line_spacing)):
+            if not 0 <= value <= 144:
+                raise ValueError(f"{name} must be between 0 and 144 points.")
+        self.signature_block_spacing = signature_block_spacing
+        self.signature_line_spacing = signature_line_spacing
         self.wordmark = wordmark
         self.title = title or source.stem
         self.author = author or ""
@@ -1315,6 +1323,7 @@ class PdfRenderer:
                 leftIndent=0, rightIndent=0, firstLineIndent=0,
             )
 
+        spacing = {}
         for index, item in enumerate(story):
             if not isinstance(item, SignatureImage):
                 continue
@@ -1332,9 +1341,18 @@ class PdfRenderer:
                     break
                 end += 1
                 align_text(following)
+            # Insert explicit spacers after scanning, so paragraph spacing does not
+            # collapse them and the closing remains a single keep-with-next chain.
+            spacing[start] = spacing.get(start, 0) + self.signature_block_spacing
+            spacing[index] = spacing.get(index, 0) + self.signature_line_spacing
             # Keep the closing together when it fits on a fresh page.
             for member in story[start:end]:
                 member.keepWithNext = True
+        for index, height in sorted(spacing.items(), reverse=True):
+            if height:
+                spacer = Spacer(1, height)
+                spacer.keepWithNext = True
+                story.insert(index, spacer)
 
     def markdown_image(self, image_path: Path) -> Image:
         """Size embedded Markdown images to the document's available body frame."""
@@ -1712,6 +1730,10 @@ def main() -> int:
     )
     parser.add_argument("--signature-alignment", choices=("default", "center", "right"), default="default",
                         help="Align the signature, closing, and signer details (default: left)")
+    parser.add_argument("--signature-block-spacing", type=float, default=0,
+                        help="Extra points before the sign-off (0–144)")
+    parser.add_argument("--signature-line-spacing", type=float, default=0,
+                        help="Extra points before the signing line or signature (0–144)")
     parser.add_argument(
         "--wordmark",
         help="Text wordmark used when no logo file is supplied",
@@ -1771,6 +1793,8 @@ def main() -> int:
         logo=args.logo,
         signature=args.signature,
         signature_alignment=args.signature_alignment,
+        signature_block_spacing=args.signature_block_spacing,
+        signature_line_spacing=args.signature_line_spacing,
         wordmark=args.wordmark,
         title=args.title,
         author=args.author,

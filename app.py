@@ -474,6 +474,8 @@ def render_pdf():
                 logo=logo,
                 signature=signature,
                 signature_alignment=request.form.get("signature_alignment", "default"),
+                signature_block_spacing=form_float("signature_block_spacing", 0),
+                signature_line_spacing=form_float("signature_line_spacing", 0),
                 wordmark=request.form.get("wordmark", "").strip() or None,
                 visible_document_title=request.form.get("document_title", "").strip() or None,
                 letterhead_layout=letterhead_layout,
