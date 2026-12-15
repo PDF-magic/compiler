@@ -301,20 +301,10 @@ class ConfiguredPdfRenderer(PdfRenderer):
 
     def _has_toc_marker(self) -> bool:
         """Return whether a standalone TOC marker appears outside fenced code."""
-        in_fence = False
         fence_marker: str | None = None
         for raw_line in self.body_text.splitlines():
-            stripped = raw_line.lstrip()
-            if stripped.startswith("```") or stripped.startswith("~~~"):
-                marker = stripped[:3]
-                if not in_fence:
-                    in_fence = True
-                    fence_marker = marker
-                elif marker == fence_marker:
-                    in_fence = False
-                    fence_marker = None
-                continue
-            if not in_fence and self._toc_marker_level(raw_line) is not None:
+            fence_marker, boundary = advance_code_fence(raw_line, fence_marker)
+            if not boundary and fence_marker is None and self._toc_marker_level(raw_line) is not None:
                 return True
         return False
 
