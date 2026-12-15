@@ -42,6 +42,47 @@ class OutlineHeadingTests(unittest.TestCase):
                         if renderer_class is not PdfRenderer:
                             self.assertTrue(pdf[0].get_links())
 
+    def test_six_distinct_legal_numbering_levels(self):
+        from compiler.configuredRenderer import LetterSettings, format_section_number
+
+        labels = ["I.", "A.", "1.", "a.", "(1)", "(a)"]
+        second = ["II.", "B.", "2.", "b.", "(2)", "(b)"]
+        for root_level in range(1, 7):
+            for level in range(root_level, 7):
+                for count, expected in ((1, labels), (2, second)):
+                    self.assertEqual(
+                        format_section_number("legal", {level: count}, level, root_level=root_level),
+                        expected[level - root_level],
+                    )
+
+        with TemporaryDirectory() as temp:
+            root = Path(temp)
+            source = root / "document.md"
+            source.write_text(
+                "\n\n".join(f"{'#' * level} Heading {level}" for level in range(1, 7))
+                + "\n\nSee *supra* § I.A.1.a(1)(a).",
+                encoding="utf-8",
+            )
+            for renderer_class in (PdfRenderer, ConfiguredPdfRenderer, FirstPagePdfRenderer):
+                with self.subTest(renderer=renderer_class.__name__):
+                    output = root / "output.pdf"
+                    kwargs = {} if renderer_class is PdfRenderer else {"settings": LetterSettings(include_toc=True)}
+                    renderer = renderer_class(source, output, **kwargs)
+                    expected = [(level, f"{label} Heading {level}")
+                                for level, label in enumerate(labels, 1)]
+                    if renderer_class is not PdfRenderer:
+                        self.assertEqual(renderer._collect_section_entries(), expected)
+                    if renderer_class is FirstPagePdfRenderer:
+                        targets = renderer._section_reference_targets()
+                        self.assertEqual(targets["I.A.1.a(1)(a)"], 5)
+                        self.assertEqual(targets["(1)"], 4)
+                        self.assertEqual(targets["1"], 2)
+                        rendered, _ = renderer.markdown_inline("See *supra* § I.A.1.a(1)(a).")
+                        self.assertIn('href="#section-5"', rendered)
+                    renderer.build()
+                    with pymupdf.open(output) as pdf:
+                        self.assertEqual([(depth, title) for depth, title, _ in pdf.get_toc()], expected)
+
     def test_later_shallower_heading_and_toc_marker(self):
         from compiler.configuredRenderer import LetterSettings
 

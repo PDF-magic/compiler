@@ -107,7 +107,8 @@ class FirstPagePdfRenderer(TypographyPdfRenderer):
     section_reference_re = re.compile(
         r"(?<!\w)(?P<prefix>\*(?:infra|supra)\*|_(?:infra|supra)_|(?:infra|supra))"
         r"(?P<spacing>\s+)"
-        r"(?P<citation>§\s*(?P<reference>[A-Za-z0-9]+(?:\.[A-Za-z0-9]+)*(?:[.)])?))",
+        r"(?P<citation>§\s*(?P<reference>(?:[A-Za-z0-9]+|\([A-Za-z0-9]+\))"
+        r"(?:\.[A-Za-z0-9]+|\.?\([A-Za-z0-9]+\))*(?:[.)])?))",
         re.IGNORECASE,
     )
 
@@ -161,12 +162,13 @@ class FirstPagePdfRenderer(TypographyPdfRenderer):
             advance_section_counts(counts, level)
             active_levels = [item for item in range(root_level, level + 1) if counts[item]]
             parts = [
-                format_section_number(style, counts, item, root_level=root_level).rstrip(".)")
+                format_section_number(style, counts, item, root_level=root_level).rstrip(".")
                 for item in active_levels
             ]
             parts = [part for part in parts if part]
             if parts:
-                entries.append((".".join(parts), parts[-1], section_index))
+                full = ".".join(parts).replace(".(", "(")
+                entries.append((full, parts[-1], section_index))
 
         targets = {full: index for full, _short, index in entries}
         short_counts: dict[str, int] = {}
@@ -185,7 +187,11 @@ class FirstPagePdfRenderer(TypographyPdfRenderer):
         placeholders: dict[str, tuple[int, str]] = {}
 
         def replace(match: re.Match[str]) -> str:
-            reference = match.group("reference").rstrip(".)")
+            reference = match.group("reference").rstrip(".").replace(".(", "(")
+            # Accept legacy trailing closing punctuation without stripping a
+            # balanced parenthesized subdivision from the reference.
+            if reference.endswith(")") and reference.count(")") > reference.count("("):
+                reference = reference[:-1]
             target = targets.get(reference)
             if target is None:
                 return match.group(0)

@@ -263,16 +263,15 @@ def format_section_number(style: str, counts: dict[int, int], level: int, *, roo
         raise ValueError(f"Unknown section-numbering style: {style}")
 
     legal_formatters = (
-        lambda value: roman(value),
-        lambda value: alpha(value),
-        lambda value: str(value),
-        lambda value: alpha(value).lower(),
-        lambda value: roman(value).lower(),
+        lambda value: f"{roman(value)}.",
+        lambda value: f"{alpha(value)}.",
+        lambda value: f"{value}.",
+        lambda value: f"{alpha(value).lower()}.",
+        lambda value: f"({value})",
+        lambda value: f"({alpha(value).lower()})",
     )
     depth = level - root_level
-    formatter = legal_formatters[min(depth, len(legal_formatters) - 1)]
-    suffix = ")" if depth >= 3 else "."
-    return f"{formatter(counts.get(level, 0))}{suffix}"
+    return legal_formatters[depth](counts[level])
 
 
 def iter_section_headings(markdown: str):
