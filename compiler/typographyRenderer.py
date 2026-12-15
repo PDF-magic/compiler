@@ -594,7 +594,7 @@ class TypographyPdfRenderer(ConfiguredPdfRenderer):
             firstLineIndent=0,
         )
         rows = []
-        root_level = 1 if any(level == 1 for level, _ in entries) else 2
+        root_level = min((level for level, _ in entries), default=2)
         for index, (level, label) in enumerate(entries):
             label_style = ParagraphStyle(
                 f"TOCEntry{index}",

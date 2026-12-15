@@ -28,7 +28,10 @@ from reportlab.platypus import (
     TableStyle,
 )
 
-from pdfCompiler import PdfRenderer, RefParagraph, TrackingDoc, advance_code_fence, alpha, compiler_creator, roman
+from pdfCompiler import (
+    PdfRenderer, RefParagraph, TrackingDoc, advance_code_fence, advance_section_counts,
+    compiler_creator, format_section_number, iter_section_headings, section_root_level,
+)
 from compiler.emojiRenderer import EmojiParagraph as Paragraph, render_with_emoji_style
 from compiler.documentAssets import resolve_document_image
 
@@ -57,7 +60,8 @@ PAGE_NUMBER_STYLES = {
 }
 
 SECTION_NUMBERING_STYLES = {
-    "legal": "Legal — I., B., 3., a), i)",
+    "legal": "Legal — I., A., 1., a., (1), (a)",
+    "comment": "Comment — I., A., 1., a), i), (1)",
     "decimal": "Numbers — 1., 2., 3.",
     "none": "No visible section numbers",
 }
@@ -159,35 +163,6 @@ def format_page_number(style: str, page: int, total: int) -> str:
     if style == "page_number_of_total":
         return f"Page {page} of {total}"
     raise ValueError(f"Unknown page-number style: {style}")
-
-
-def format_section_number(style: str, counts: dict[int, int], level: int) -> str:
-    """Format only the current heading's number, with level-specific punctuation."""
-    if style == "none":
-        return ""
-
-    levels = list(range(2, level + 1))
-    while levels and counts.get(levels[0], 0) == 0:
-        levels.pop(0)
-    if not levels:
-        return ""
-
-    if style == "decimal":
-        return f"{counts.get(level, 0)}."
-    if style != "legal":
-        raise ValueError(f"Unknown section-numbering style: {style}")
-
-    legal_formatters = (
-        lambda value: roman(value),
-        lambda value: alpha(value),
-        lambda value: str(value),
-        lambda value: alpha(value).lower(),
-        lambda value: roman(value).lower(),
-    )
-    depth = level - levels[0]
-    formatter = legal_formatters[min(depth, len(legal_formatters) - 1)]
-    suffix = ")" if depth >= 3 else "."
-    return f"{formatter(counts.get(level, 0))}{suffix}"
 
 
 class SectionTrackingDoc(TrackingDoc):
@@ -295,11 +270,11 @@ class ConfiguredPdfRenderer(PdfRenderer):
         return [table, Spacer(1, 10)]
 
     def _heading_label(self, level: int, heading: str, counts: dict[int, int]) -> str:
-        for deeper in range(level + 1, 7):
-            counts[deeper] = 0
-        counts[level] += 1
+        advance_section_counts(counts, level)
         title = self.clean_heading(heading)
-        number = format_section_number(self.letter_settings.section_numbering, counts, level)
+        number = format_section_number(
+            self.letter_settings.section_numbering, counts, level, root_level=min(counts),
+        )
         return f"{number} {title}" if number else title
 
     @staticmethod
@@ -317,49 +292,19 @@ class ConfiguredPdfRenderer(PdfRenderer):
 
     def _collect_section_entries(self) -> list[tuple[int, str]]:
         """Collect numbered section labels in source order, excluding fenced code."""
-        entries: list[tuple[int, str]] = []
-        counts = {level: 0 for level in range(2, 7)}
-        in_fence = False
-        fence_marker: str | None = None
-        for raw_line in self.body_text.splitlines():
-            stripped = raw_line.lstrip()
-            if stripped.startswith("```") or stripped.startswith("~~~"):
-                marker = stripped[:3]
-                if not in_fence:
-                    in_fence = True
-                    fence_marker = marker
-                elif marker == fence_marker:
-                    in_fence = False
-                    fence_marker = None
-                continue
-            if in_fence:
-                continue
-            if self._toc_marker_level(raw_line) is not None:
-                continue
-            match = re.match(r"^(#{1,6})\s+(.*)$", raw_line.rstrip())
-            if not match:
-                continue
-            level = len(match.group(1))
-            label = match.group(2).strip() if level == 1 else self._heading_label(level, match.group(2), counts)
-            entries.append((level, label))
+        root_level = section_root_level(self.body_text)
+        counts = {level: 0 for level in range(root_level, 7)}
+        entries = []
+        for level, heading in iter_section_headings(self.body_text):
+            entries.append((level, self._heading_label(level, heading, counts)))
         return entries
 
     def _has_toc_marker(self) -> bool:
         """Return whether a standalone TOC marker appears outside fenced code."""
-        in_fence = False
         fence_marker: str | None = None
         for raw_line in self.body_text.splitlines():
-            stripped = raw_line.lstrip()
-            if stripped.startswith("```") or stripped.startswith("~~~"):
-                marker = stripped[:3]
-                if not in_fence:
-                    in_fence = True
-                    fence_marker = marker
-                elif marker == fence_marker:
-                    in_fence = False
-                    fence_marker = None
-                continue
-            if not in_fence and self._toc_marker_level(raw_line) is not None:
+            fence_marker, boundary = advance_code_fence(raw_line, fence_marker)
+            if not boundary and fence_marker is None and self._toc_marker_level(raw_line) is not None:
                 return True
         return False
 
@@ -402,7 +347,7 @@ class ConfiguredPdfRenderer(PdfRenderer):
             alignment=2,
         )
         rows = []
-        root_level = 1 if any(level == 1 for level, _ in entries) else 2
+        root_level = min((level for level, _ in entries), default=2)
         for index, (level, label) in enumerate(entries):
             label_style = ParagraphStyle(
                 f"TOCEntry{index}",
@@ -662,7 +607,8 @@ class ConfiguredPdfRenderer(PdfRenderer):
         quote_lines: list[str] = []
         fence_marker: str | None = None
         toc_inserted = False
-        counts = {level: 0 for level in range(2, 7)}
+        root_level = section_root_level(self.body_text)
+        counts = {level: 0 for level in range(root_level, 7)}
         opening_paragraph = True
 
         def flush_paragraph():
@@ -692,17 +638,13 @@ class ConfiguredPdfRenderer(PdfRenderer):
             rendered, refs = self.markdown_inline(label, True)
             rendered = f'<a name="section-{section_index}"/>{rendered}'
             section_index += 1
-            style = {
-                2: self.styles["H1X"],
-                3: self.styles["H2X"],
-                4: self.styles["H3X"],
-            }.get(level, self.styles["H4X"])
+            depth = level - root_level
             style = ParagraphStyle(
                 f"SectionHeading{level}",
-                parent=style,
-                leftIndent=max(0, level - 2) * 12,
+                parent=self.styles[f"H{min(depth + 1, 4)}X"],
+                leftIndent=depth * 12,
             )
-            story.append(RefParagraph(rendered, style, refs, outline=(label, max(0, level - 2))))
+            story.append(RefParagraph(rendered, style, refs, outline=(label, depth)))
 
         for raw_line in self.body_text.splitlines():
             line = raw_line.rstrip()
@@ -767,11 +709,7 @@ class ConfiguredPdfRenderer(PdfRenderer):
                 flush_paragraph()
                 flush_quote()
                 level = len(heading_match.group(1))
-                if level == 1:
-                    story.append(self.document_heading(heading_match.group(2), f"section-{section_index}"))
-                    section_index += 1
-                else:
-                    add_heading(level, heading_match.group(2))
+                add_heading(level, heading_match.group(2))
                 opening_paragraph = True
                 continue
 

@@ -247,6 +247,62 @@ def alpha(number: int) -> str:
     return output
 
 
+def format_section_number(style: str, counts: dict[int, int], level: int, *, root_level: int | None = None) -> str:
+    """Format only the current heading's number, with level-specific punctuation."""
+    if style == "none":
+        return ""
+
+    if not counts.get(level, 0):
+        return ""
+    if root_level is None:
+        root_level = min(item for item in counts if item <= level and counts[item])
+
+    if style == "decimal":
+        return f"{counts.get(level, 0)}."
+    if style not in ("legal", "comment"):
+        raise ValueError(f"Unknown section-numbering style: {style}")
+
+    legal_formatters = (
+        lambda value: f"{roman(value)}.",
+        lambda value: f"{alpha(value)}.",
+        lambda value: f"{value}.",
+        lambda value: f"{alpha(value).lower()}.",
+        lambda value: f"({value})",
+        lambda value: f"({alpha(value).lower()})",
+    )
+    comment_formatters = legal_formatters[:3] + (
+        lambda value: f"{alpha(value).lower()})",
+        lambda value: f"{roman(value).lower()})",
+        lambda value: f"({value})",
+    )
+    depth = level - root_level
+    formatters = comment_formatters if style == "comment" else legal_formatters
+    return formatters[depth](counts[level])
+
+
+def iter_section_headings(markdown: str):
+    """Yield actual ATX headings, excluding fenced code and TOC directives."""
+    fence_marker: str | None = None
+    for line in markdown.splitlines():
+        fence_marker, boundary = advance_code_fence(line, fence_marker)
+        if boundary or fence_marker is not None:
+            continue
+        match = re.match(r"^(#{1,6})\s+(.*)$", line.rstrip())
+        if match and match.group(2).strip() != "[TOC]":
+            yield len(match.group(1)), match.group(2)
+
+
+def section_root_level(markdown: str) -> int:
+    """Find the shallowest heading anywhere in the rendered document."""
+    return min((level for level, _ in iter_section_headings(markdown)), default=2)
+
+
+def advance_section_counts(counts: dict[int, int], level: int) -> None:
+    for deeper in range(level + 1, 7):
+        counts[deeper] = 0
+    counts[level] += 1
+
+
 def smarten_quotes(text: str) -> str:
     """Return typographic quotes without changing inline-code spans."""
 
@@ -1425,7 +1481,8 @@ class PdfRenderer:
         paragraph_lines: list[str] = []
         quote_lines: list[str] = []
         fence_marker: str | None = None
-        counts = {2: 0, 3: 0, 4: 0, 5: 0, 6: 0}
+        root_level = section_root_level(self.body_text)
+        counts = {level: 0 for level in range(root_level, 7)}
 
         def flush_paragraph():
             nonlocal paragraph_lines
@@ -1441,32 +1498,14 @@ class PdfRenderer:
                 quote_lines = []
 
         def add_heading(level: int, heading: str):
-            for deeper in range(level + 1, 7):
-                counts[deeper] = 0
-            counts[level] += 1
-
-            if level == 2:
-                tag = f"{roman(counts[2])}."
-            elif level == 3:
-                tag = f"{roman(counts[2])}.{alpha(counts[3])}."
-            elif level == 4:
-                tag = f"{roman(counts[2])}.{alpha(counts[3])}.{counts[4]}."
-            else:
-                tag = (
-                    f"{roman(counts[2])}.{alpha(counts[3])}."
-                    f"{counts[4]}.{alpha(counts[5]).lower()}."
-                )
+            advance_section_counts(counts, level)
+            tag = format_section_number("legal", counts, level, root_level=root_level)
 
             label = f"{tag} {self.clean_heading(heading)}"
             rendered, refs = self.markdown_inline(label, True)
-            style = {
-                2: self.styles["H1X"],
-                3: self.styles["H2X"],
-                4: self.styles["H3X"],
-            }.get(level, self.styles["H4X"])
-            story.append(
-                RefParagraph(rendered, style, refs, outline=(label, max(0, level - 2)))
-            )
+            depth = level - root_level
+            style = self.styles[f"H{min(depth + 1, 4)}X"]
+            story.append(RefParagraph(rendered, style, refs, outline=(label, depth)))
 
         for raw_line in self.body_text.splitlines():
             line = raw_line.rstrip()
@@ -1518,9 +1557,7 @@ class PdfRenderer:
                 flush_paragraph()
                 flush_quote()
                 level = len(heading_match.group(1))
-                if level == 1:
-                    story.append(self.document_heading(heading_match.group(2)))
-                else:
+                if heading_match.group(2).strip() != "[TOC]":
                     add_heading(level, heading_match.group(2))
                 continue
 
