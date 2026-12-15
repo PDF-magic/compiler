@@ -10,6 +10,29 @@ from pdfCompiler import PdfRenderer
 
 
 class OutlineHeadingTests(unittest.TestCase):
+    def test_h1_is_an_unnumbered_bookmark_and_visible_toc_entry(self):
+        from compiler.configuredRenderer import LetterSettings
+
+        with TemporaryDirectory() as temp:
+            root = Path(temp)
+            source = root / "document.md"
+            source.write_text("# Document Title\n\n## First\n\nSee *supra* § I.\n\n# Another Title\n\nText.", encoding="utf-8")
+            for renderer_class in (PdfRenderer, ConfiguredPdfRenderer, FirstPagePdfRenderer):
+                with self.subTest(renderer=renderer_class.__name__):
+                    output = root / "output.pdf"
+                    kwargs = {} if renderer_class is PdfRenderer else {"settings": LetterSettings(include_toc=True)}
+                    renderer = renderer_class(source, output, **kwargs)
+                    if renderer_class is not PdfRenderer:
+                        self.assertEqual(renderer._collect_section_entries(),
+                                         [(1, "Document Title"), (2, "I. First"), (1, "Another Title")])
+                    renderer.build()
+                    with pymupdf.open(output) as pdf:
+                        self.assertEqual([(depth, title) for depth, title, _ in pdf.get_toc()],
+                                         [(1, "Document Title"), (2, "I. First"), (1, "Another Title")])
+                        if renderer_class is not PdfRenderer:
+                            self.assertIn("Document Title", pdf[0].get_text())
+                            self.assertTrue(pdf[0].get_links())
+
     def test_skipped_heading_levels_generate_valid_nested_bookmarks(self):
         headings = [
             ("###", "Starting without parent"),

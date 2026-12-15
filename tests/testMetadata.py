@@ -80,6 +80,33 @@ class MetadataTests(unittest.TestCase):
             finally:
                 compiler_creator.cache_clear()
 
+    def test_signature_author_fallback_preserves_explicit_author(self):
+        from compiler.firstPageLayout import FirstPagePdfRenderer
+
+        with TemporaryDirectory() as temp:
+            root = Path(temp)
+            source = root / "letter.md"
+            source.write_text(
+                "# Letter\n\nIn good faith,\n\n[[signature]]\n\n"
+                "**John Wooten**\n\nSteward\n",
+                encoding="utf-8",
+            )
+            for renderer_type in (PdfRenderer, ConfiguredPdfRenderer, FirstPagePdfRenderer):
+                for explicit, expected in ((None, "John Wooten"), ("Explicit Author", "Explicit Author")):
+                    with self.subTest(renderer=renderer_type.__name__, explicit=explicit):
+                        output = root / "output.pdf"
+                        renderer_type(source, output, author=explicit).build()
+                        with pymupdf.open(output) as pdf:
+                            self.assertEqual(pdf.metadata["author"], expected)
+
+    def test_signature_inference_ignores_code_and_ambiguous_signers(self):
+        from pdfCompiler import infer_signature_author
+
+        self.assertEqual(infer_signature_author("```markdown\n[[signature]]\nJohn Wooten\n```"), "")
+        self.assertEqual(infer_signature_author("[[signature]]\n\n# Appendix\n\nJohn Wooten"), "")
+        self.assertEqual(infer_signature_author("[[signature]]\nJane Doe\n\n[[signature]]\nJohn Wooten"), "")
+        self.assertEqual(infer_signature_author("[[signature]]\nJane Doe\n\n[[signature]]\nJane Doe"), "Jane Doe")
+
     def test_title_defaults_to_source_stem(self):
         with TemporaryDirectory() as temp:
             root = Path(temp)
