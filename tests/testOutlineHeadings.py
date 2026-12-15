@@ -10,28 +10,55 @@ from pdfCompiler import PdfRenderer
 
 
 class OutlineHeadingTests(unittest.TestCase):
-    def test_h1_is_an_unnumbered_bookmark_and_visible_toc_entry(self):
+    def test_numbering_uses_highest_heading_in_entire_document(self):
+        from compiler.configuredRenderer import LetterSettings
+
+        for root_level in (1, 2, 3):
+            for renderer_class in (PdfRenderer, ConfiguredPdfRenderer, FirstPagePdfRenderer):
+                with self.subTest(root=root_level, renderer=renderer_class.__name__), TemporaryDirectory() as temp:
+                    root = Path(temp)
+                    source = root / "document.md"
+                    marker = "#" * root_level
+                    source.write_text(
+                        f"```markdown\n# Not a heading\n```\n\n"
+                        f"{marker} First\n\n{marker}# Child\n\n"
+                        f"{marker}## Grandchild\n\n{marker} Second\n\n"
+                        f"{marker}# Child again\n\nSee *supra* § II.A.\n",
+                        encoding="utf-8",
+                    )
+                    output = root / "output.pdf"
+                    kwargs = {} if renderer_class is PdfRenderer else {"settings": LetterSettings(include_toc=True)}
+                    renderer = renderer_class(source, output, **kwargs)
+                    labels = ["I. First", "A. Child", "1. Grandchild", "II. Second", "A. Child again"]
+                    if renderer_class is not PdfRenderer:
+                        self.assertEqual(renderer._collect_section_entries(),
+                                         list(zip([root_level, root_level+1, root_level+2, root_level, root_level+1], labels)))
+                    if renderer_class is FirstPagePdfRenderer:
+                        self.assertEqual(renderer._section_reference_targets()["II.A"], 4)
+                    renderer.build()
+                    with pymupdf.open(output) as pdf:
+                        self.assertEqual([(depth, title) for depth, title, _ in pdf.get_toc()],
+                                         list(zip([1, 2, 3, 1, 2], labels)))
+                        if renderer_class is not PdfRenderer:
+                            self.assertTrue(pdf[0].get_links())
+
+    def test_later_shallower_heading_and_toc_marker(self):
         from compiler.configuredRenderer import LetterSettings
 
         with TemporaryDirectory() as temp:
             root = Path(temp)
             source = root / "document.md"
-            source.write_text("# Document Title\n\n## First\n\nSee *supra* § I.\n\n# Another Title\n\nText.", encoding="utf-8")
-            for renderer_class in (PdfRenderer, ConfiguredPdfRenderer, FirstPagePdfRenderer):
-                with self.subTest(renderer=renderer_class.__name__):
-                    output = root / "output.pdf"
-                    kwargs = {} if renderer_class is PdfRenderer else {"settings": LetterSettings(include_toc=True)}
-                    renderer = renderer_class(source, output, **kwargs)
-                    if renderer_class is not PdfRenderer:
-                        self.assertEqual(renderer._collect_section_entries(),
-                                         [(1, "Document Title"), (2, "I. First"), (1, "Another Title")])
-                    renderer.build()
-                    with pymupdf.open(output) as pdf:
-                        self.assertEqual([(depth, title) for depth, title, _ in pdf.get_toc()],
-                                         [(1, "Document Title"), (2, "I. First"), (1, "Another Title")])
-                        if renderer_class is not PdfRenderer:
-                            self.assertIn("Document Title", pdf[0].get_text())
-                            self.assertTrue(pdf[0].get_links())
+            source.write_text("# [TOC]\n\n### Early child\n\n## Later root\n\n### Child\n",
+                              encoding="utf-8")
+            for style, labels in (
+                ("legal", ["A. Early child", "I. Later root", "A. Child"]),
+                ("decimal", ["1. Early child", "1. Later root", "1. Child"]),
+                ("none", ["Early child", "Later root", "Child"]),
+            ):
+                renderer = ConfiguredPdfRenderer(
+                    source, root / "output.pdf", settings=LetterSettings(section_numbering=style),
+                )
+                self.assertEqual(renderer._collect_section_entries(), list(zip([3, 2, 3], labels)))
 
     def test_skipped_heading_levels_generate_valid_nested_bookmarks(self):
         headings = [

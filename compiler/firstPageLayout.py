@@ -12,7 +12,8 @@ from reportlab.lib.styles import ParagraphStyle
 from reportlab.lib.units import inch
 from compiler.emojiRenderer import EmojiParagraph as Paragraph
 
-from compiler.configuredRenderer import format_header_date, format_section_number
+from compiler.configuredRenderer import format_header_date
+from pdfCompiler import advance_section_counts, format_section_number, iter_section_headings, section_root_level
 from compiler.typographyRenderer import TypographyPdfRenderer
 
 
@@ -152,49 +153,20 @@ class FirstPagePdfRenderer(TypographyPdfRenderer):
             self._section_reference_targets_cache = {}
             return self._section_reference_targets_cache
 
-        counts = {level: 0 for level in range(2, 7)}
+        root_level = section_root_level(self.body_text)
+        counts = {level: 0 for level in range(root_level, 7)}
         entries: list[tuple[str, str, int]] = []
-        in_fence = False
-        fence_marker: str | None = None
-        section_index = 0
 
-        for raw_line in self.body_text.splitlines():
-            stripped = raw_line.lstrip()
-            if stripped.startswith("```") or stripped.startswith("~~~"):
-                marker = stripped[:3]
-                if not in_fence:
-                    in_fence = True
-                    fence_marker = marker
-                elif marker == fence_marker:
-                    in_fence = False
-                    fence_marker = None
-                continue
-            if in_fence:
-                continue
-
-            if self._toc_marker_level(raw_line) is not None:
-                continue
-            match = re.match(r"^(#{1,6})\s+(.*)$", raw_line.rstrip())
-            if not match:
-                continue
-
-            level = len(match.group(1))
-            if level == 1:
-                section_index += 1
-                continue
-            for deeper in range(level + 1, 7):
-                counts[deeper] = 0
-            counts[level] += 1
-
-            active_levels = [item for item in range(2, level + 1) if counts[item]]
+        for section_index, (level, _heading) in enumerate(iter_section_headings(self.body_text)):
+            advance_section_counts(counts, level)
+            active_levels = [item for item in range(root_level, level + 1) if counts[item]]
             parts = [
-                format_section_number(style, counts, item).rstrip(".)")
+                format_section_number(style, counts, item, root_level=root_level).rstrip(".)")
                 for item in active_levels
             ]
             parts = [part for part in parts if part]
             if parts:
                 entries.append((".".join(parts), parts[-1], section_index))
-            section_index += 1
 
         targets = {full: index for full, _short, index in entries}
         short_counts: dict[str, int] = {}
