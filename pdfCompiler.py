@@ -417,6 +417,7 @@ class PdfRenderer:
         author: str | None = None,
         start_heading: str | None = None,
         smart_quotes: bool = False,
+        hyphenate: bool = False,
         quote_inline_number_footnotes: bool = False,
         quote_source_before_footnotes: bool = False,
         repeated_footnotes: str = "reuse",
@@ -436,6 +437,7 @@ class PdfRenderer:
         self.title = title or source.stem
         self.author = author or ""
         self.smart_quotes = smart_quotes
+        self.hyphenate = hyphenate
         self.quote_inline_number_footnotes = quote_inline_number_footnotes
         self.quote_source_before_footnotes = quote_source_before_footnotes
         if repeated_footnotes not in {"reuse", "full", "supra"}:
@@ -523,7 +525,7 @@ class PdfRenderer:
                 fontName=base,
                 fontSize=11,
                 leading=14.2,
-                hyphenationLang="en_US",
+                hyphenationLang="en_US" if self.hyphenate else "",
                 spaceAfter=5.4,
             )
         )
@@ -645,7 +647,7 @@ class PdfRenderer:
                 fontName=base,
                 fontSize=8.8,
                 leading=9.9,
-                hyphenationLang="en_US",
+                hyphenationLang="en_US" if self.hyphenate else "",
                 leftIndent=0,
                 firstLineIndent=0,
                 spaceAfter=4,
@@ -1732,6 +1734,7 @@ def main() -> int:
         action="store_true",
         help="Convert straight quotes to typographic quotes in rendered text",
     )
+    parser.add_argument("--hyphenate", action="store_true", help="Enable automatic English hyphenation in prose and footnotes (off by default)")
     parser.add_argument("--emoji-style", choices=tuple(EMOJI_STYLES), default="twemoji",
                         help="Author-selected fixed emoji artwork style")
     parser.add_argument("--emoji-pack", type=Path,
@@ -1776,6 +1779,7 @@ def main() -> int:
         author=args.author,
         start_heading=args.start_heading,
         smart_quotes=args.smart_quotes,
+        hyphenate=args.hyphenate,
         quote_inline_number_footnotes=args.quote_inline_number_footnotes,
         quote_source_before_footnotes=args.quote_source_before_footnotes,
         repeated_footnotes=args.repeated_footnotes,
