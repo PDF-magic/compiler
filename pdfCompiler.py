@@ -188,6 +188,7 @@ class TrackingDoc(SimpleDocTemplate):
     def __init__(self, *args, **kwargs):
         self.page_refs: dict[int, list[int]] = {}
         self._outline_levels: list[int] = []
+        self._outline_count = 0
         super().__init__(*args, **kwargs)
 
     def afterFlowable(self, flowable):
@@ -199,7 +200,8 @@ class TrackingDoc(SimpleDocTemplate):
         outline = getattr(flowable, "outline", None)
         if outline:
             title, level = outline
-            key = f"h-{self.page}-{abs(hash(title))}"
+            key = f"h-{self.page}-{self._outline_count}"
+            self._outline_count += 1
             self.canv.bookmarkPage(key)
             # ReportLab requires a contiguous outline depth starting at zero.
             # Nest by the nearest preceding shallower heading, even when source
@@ -383,6 +385,42 @@ def replace_signature_tags(markdown: str) -> tuple[str, int]:
     return "\n".join(output), count
 
 
+def infer_signature_author(markdown: str) -> str:
+    """Infer one unambiguous printed signer name, never from signature ink or code."""
+    names: set[str] = set()
+    fence_marker: str | None = None
+    awaiting_name = False
+    for line in markdown.splitlines():
+        fence_marker, boundary = advance_code_fence(line, fence_marker)
+        if boundary or fence_marker is not None:
+            awaiting_name = False
+            continue
+        candidate = line.strip()
+        if candidate.lower() == "[[signature]]":
+            awaiting_name = True
+            continue
+        if not awaiting_name or not candidate:
+            continue
+        awaiting_name = False
+        # The first nonblank line after the directive is the printed name;
+        # later lines are roles, organizations, or other body content.
+        candidate = candidate.strip("*_").strip()
+        words = candidate.split()
+        if not 2 <= len(words) <= 6:
+            continue
+        particles = {"da", "de", "del", "di", "du", "la", "le", "van", "von"}
+        if all(
+            (word[0].isupper() or word in particles or
+             (word[0].isalpha() and word[0].upper() == word[0].lower()))
+            and any(char.isalpha() for char in word)
+            and all(char.isalpha() or char in "-.’'" for char in word)
+            and (not word.endswith(".") or len(word) == 2 or word in {"Jr.", "Sr."})
+            for word in words
+        ):
+            names.add(" ".join(words))
+    return next(iter(names)) if len(names) == 1 else ""
+
+
 def _delete_generated_asset(path: Path) -> None:
     try:
         path.unlink()
@@ -476,6 +514,8 @@ class PdfRenderer:
         body = extract_body(raw, start_heading)
         self.body_text, self.note_defs = extract_footnotes(body)
         self.body_text = normalize_page_breaks(self.body_text)
+        if not self.author.strip():
+            self.author = infer_signature_author(self.body_text)
         self._prepare_signature_directives()
         if self.repeated_footnotes != "reuse":
             self.expand_repeated_footnotes()
@@ -1281,8 +1321,8 @@ class PdfRenderer:
             style = base_style
         return RefParagraph(rendered, style, refs, bulletText=marker)
 
-    def document_heading(self, text: str) -> RefParagraph:
-        """Render an unnumbered Markdown H1 without shifting section anchors."""
+    def document_heading(self, text: str, anchor: str | None = None) -> RefParagraph:
+        """Render an unnumbered Markdown H1 and expose it in the document outline."""
         base = self.styles["H1X"]
         style = ParagraphStyle(
             "DocumentHeadingX", parent=base,
@@ -1290,7 +1330,9 @@ class PdfRenderer:
             keepWithNext=True,
         )
         rendered, refs = self.markdown_inline(text, True)
-        return RefParagraph(rendered, style, refs)
+        if anchor is not None:
+            rendered = f'<a name="{anchor}"/>{rendered}'
+        return RefParagraph(rendered, style, refs, outline=(text.strip(), -1))
 
     @staticmethod
     def clean_heading(text: str) -> str:

@@ -172,11 +172,16 @@ class FirstPagePdfRenderer(TypographyPdfRenderer):
             if in_fence:
                 continue
 
-            match = re.match(r"^(#{2,6})\s+(.*)$", raw_line.rstrip())
+            if self._toc_marker_level(raw_line) is not None:
+                continue
+            match = re.match(r"^(#{1,6})\s+(.*)$", raw_line.rstrip())
             if not match:
                 continue
 
             level = len(match.group(1))
+            if level == 1:
+                section_index += 1
+                continue
             for deeper in range(level + 1, 7):
                 counts[deeper] = 0
             counts[level] += 1

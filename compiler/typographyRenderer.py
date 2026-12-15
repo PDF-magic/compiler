@@ -594,13 +594,14 @@ class TypographyPdfRenderer(ConfiguredPdfRenderer):
             firstLineIndent=0,
         )
         rows = []
+        root_level = 1 if any(level == 1 for level, _ in entries) else 2
         for index, (level, label) in enumerate(entries):
             label_style = ParagraphStyle(
                 f"TOCEntry{index}",
                 parent=self.styles["BodyX"],
                 fontSize=typography.toc_entry_font_size,
                 leading=self._scaled_leading(typography.toc_entry_font_size, 9.5, 12.0),
-                leftIndent=max(0, level - 2) * 12,
+                leftIndent=max(0, level - root_level) * 12,
                 firstLineIndent=0,
                 spaceAfter=0,
             )

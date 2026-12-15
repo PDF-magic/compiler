@@ -336,11 +336,12 @@ class ConfiguredPdfRenderer(PdfRenderer):
                 continue
             if self._toc_marker_level(raw_line) is not None:
                 continue
-            match = re.match(r"^(#{2,6})\s+(.*)$", raw_line.rstrip())
+            match = re.match(r"^(#{1,6})\s+(.*)$", raw_line.rstrip())
             if not match:
                 continue
             level = len(match.group(1))
-            entries.append((level, self._heading_label(level, match.group(2), counts)))
+            label = match.group(2).strip() if level == 1 else self._heading_label(level, match.group(2), counts)
+            entries.append((level, label))
         return entries
 
     def _has_toc_marker(self) -> bool:
@@ -401,13 +402,14 @@ class ConfiguredPdfRenderer(PdfRenderer):
             alignment=2,
         )
         rows = []
+        root_level = 1 if any(level == 1 for level, _ in entries) else 2
         for index, (level, label) in enumerate(entries):
             label_style = ParagraphStyle(
                 f"TOCEntry{index}",
                 parent=self.styles["BodyX"],
                 fontSize=9.5,
                 leading=12,
-                leftIndent=max(0, level - 2) * 12,
+                leftIndent=max(0, level - root_level) * 12,
                 spaceAfter=0,
             )
             rendered_label, _ = self.markdown_inline(label, False)
@@ -766,7 +768,8 @@ class ConfiguredPdfRenderer(PdfRenderer):
                 flush_quote()
                 level = len(heading_match.group(1))
                 if level == 1:
-                    story.append(self.document_heading(heading_match.group(2)))
+                    story.append(self.document_heading(heading_match.group(2), f"section-{section_index}"))
+                    section_index += 1
                 else:
                     add_heading(level, heading_match.group(2))
                 opening_paragraph = True
