@@ -704,6 +704,14 @@
             </select>
             <small>Align the closing, signing line, signature, and short signer details together (PDF only).</small>
           </label>
+          <label>Extra space before sign-off (pt)
+            <input type="number" name="signature_block_spacing" min="0" max="144" step="any" value="0" required>
+            <small>Add blank space before the closing, or before the signature if there is no recognized closing.</small>
+          </label>
+          <label>Extra space before signature (pt)
+            <input type="number" name="signature_line_spacing" min="0" max="144" step="any" value="0" required>
+            <small>Add blank space immediately before the handwriting or blank signing line (PDF only).</small>
+          </label>
           <div class="full">
             <small>Put <code>[[signature]]</code> on its own line in Markdown. The tag renders a short signing line and, when supplied, places this image on it. Keep “Sincerely,” your name, title, and other sign-off text in the Markdown itself.</small>
           </div>

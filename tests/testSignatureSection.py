@@ -195,6 +195,81 @@ class SignatureSectionTests(unittest.TestCase):
             "markdown": "Body", "signature_alignment": "invalid",
         }).status_code, 400)
 
+    def test_extra_spacing_moves_closing_and_signature_independently(self):
+        from compiler.firstPageLayout import FirstPagePdfRenderer
+        from reportlab.platypus import Spacer
+
+        with TemporaryDirectory() as temp:
+            root = Path(temp)
+            source = root / "letter.md"
+            source.write_text("Ordinary body paragraph.\n\nSincerely,\n\n[[signature]]\n\nSigner Name\n",
+                              encoding="utf-8")
+            for renderer_class in (PdfRenderer, ConfiguredPdfRenderer, FirstPagePdfRenderer):
+                with self.subTest(renderer=renderer_class.__name__):
+                    positions = []
+                    for block, line in ((0, 0), (24, 36)):
+                        output = root / "letter.pdf"
+                        renderer = renderer_class(source, output, signature_block_spacing=block,
+                                                  signature_line_spacing=line)
+                        story = renderer.build_story()
+                        if block:
+                            closing = next(i for i, item in enumerate(story)
+                                           if hasattr(item, "getPlainText") and item.getPlainText() == "Sincerely,")
+                            signature = next(i for i, item in enumerate(story)
+                                             if isinstance(item, FlowableImage))
+                            for index, height in ((closing - 1, block), (signature - 1, line)):
+                                self.assertIsInstance(story[index], Spacer)
+                                self.assertEqual(story[index].height, height)
+                                self.assertTrue(story[index].keepWithNext)
+                        renderer.build()
+                        with fitz.open(output) as document:
+                            self.assertEqual(len(document), 1)
+                            positions.append([document[0].search_for(text)[0].y0 for text in
+                                              ("Ordinary body paragraph.", "Sincerely,", "Signer Name")])
+                    for old, new, expected in zip(*positions, (0, 24, 60)):
+                        self.assertAlmostEqual(new - old, expected, delta=0.5)
+
+    def test_signature_spacing_without_closing_and_invalid_values(self):
+        from reportlab.platypus import Spacer
+
+        with TemporaryDirectory() as temp:
+            root = Path(temp)
+            source = root / "letter.md"
+            source.write_text("Ordinary body paragraph.\n\n[[signature]]\n\nSigner Name\n",
+                              encoding="utf-8")
+            renderer = PdfRenderer(source, root / "letter.pdf", signature_block_spacing=12,
+                                   signature_line_spacing=18)
+            try:
+                story = renderer.build_story()
+                signature = next(i for i, item in enumerate(story) if isinstance(item, FlowableImage))
+                self.assertIsInstance(story[signature - 1], Spacer)
+                self.assertEqual(story[signature - 1].height, 30)
+            finally:
+                renderer._cleanup_signature_asset()
+            for field in ("signature_block_spacing", "signature_line_spacing"):
+                for value in (-1, 145, float("nan"), float("inf")):
+                    with self.assertRaises(ValueError):
+                        PdfRenderer(source, root / "letter.pdf", **{field: value})
+
+    def test_web_signature_spacing(self):
+        from app import app
+        client = app.test_client()
+        html = client.get("/").data
+        for field in ("signature_block_spacing", "signature_line_spacing"):
+            self.assertIn(f'name="{field}"'.encode(), html)
+            response = client.post("/render", data={"markdown": "Body", field: "nan"})
+            self.assertEqual(response.status_code, 400)
+        data = {"markdown": "Body paragraph.\n\nSincerely,\n\n[[signature]]\n\nSigner Name"}
+        positions = []
+        for extra in ({}, {"signature_block_spacing": "24", "signature_line_spacing": "36"}):
+            response = client.post("/render", data={**data, **extra})
+            self.assertEqual(response.status_code, 200)
+            with fitz.open(stream=response.data, filetype="pdf") as document:
+                positions.append([document[0].search_for(text)[0].y0 for text in
+                                  ("Body paragraph.", "Sincerely,", "Signer Name")])
+        for old, new, expected in zip(*positions, (0, 24, 60)):
+            self.assertAlmostEqual(new - old, expected, delta=0.5)
+
     def test_tag_without_upload_still_renders_a_signing_line(self):
         with TemporaryDirectory() as temp:
             root = Path(temp)

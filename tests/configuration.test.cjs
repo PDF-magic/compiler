@@ -68,6 +68,19 @@ for (const config of [null, {}, {format:'pdf-compiler-config',version:2,settings
 }
 console.log('Configuration round-trip, preset overrides, validation, and document preservation passed.');
 
+// Signature spacing is independent and round-trips as ordinary numeric controls.
+{
+  const fields = fixture();
+  const block = control('signature_block_spacing', '24', 'number');
+  const line = control('signature_line_spacing', '36.5', 'number');
+  fields.form.elements.push(block, line);
+  const saved = exportConfiguration(fields.form);
+  block.value = line.value = '0';
+  importConfiguration(fields.form, saved);
+  assert.equal(block.value, '24');
+  assert.equal(line.value, '36.5');
+}
+
 // The PR #37 editor stores its layout separately from ordinary visible controls.
 {
   const { validateLetterheadConfiguration } = require('../web/static/letterheadLayout.js');
