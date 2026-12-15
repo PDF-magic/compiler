@@ -42,7 +42,7 @@ The configurator accepts an uploaded Markdown file or pasted Markdown and lets y
 - uploaded logo or text wordmark
 - logo treatment: preserve as uploaded, auto-trim empty padding, or auto-trim and optimize for monochrome printing
 - optional handwritten signature image rendered over a signing line by a standalone `[[signature]]` Markdown tag
-- first-page date and date format, including `September 6, 2026`, `4 May 2025`, ISO, US numeric, or a custom `strftime` format
+- first-page date and date format, including `September 6, 2026`, `6 Sep 2026`, `6 September 2026`, ISO, US numeric, or a custom `strftime` format
 - submission subtitle such as `Submitted by email` or `Submitted via FedEx`
 - optional `Quote #` reference rendered in the top-right of the first page
 - addressee text with an optional bordered letterhead box
