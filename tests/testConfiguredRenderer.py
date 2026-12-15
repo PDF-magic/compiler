@@ -14,6 +14,10 @@ class ConfiguredRendererTests(unittest.TestCase):
         self.assertEqual(format_header_date(LetterSettings(), today=today), "September 6, 2026")
         self.assertEqual(
             format_header_date(LetterSettings(date_format="day_month_year"), today=today),
+            "6 Sep 2026",
+        )
+        self.assertEqual(
+            format_header_date(LetterSettings(date_format="day_full_month_year"), today=today),
             "6 September 2026",
         )
         self.assertEqual(

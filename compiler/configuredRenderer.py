@@ -35,7 +35,8 @@ from compiler.documentAssets import resolve_document_image
 
 DATE_FORMATS = {
     "month_day_year": "September 6, 2026",
-    "day_month_year": "4 May 2025",
+    "day_month_year": "6 Sep 2026",
+    "day_full_month_year": "6 September 2026",
     "iso": "2026-09-06",
     "us_numeric": "09/06/2026",
     "custom": "Custom strftime format",
@@ -135,6 +136,8 @@ def format_header_date(settings: LetterSettings, *, today: date | None = None) -
     if settings.date_format == "month_day_year":
         return f"{value.strftime('%B')} {value.day}, {value.year}"
     if settings.date_format == "day_month_year":
+        return f"{value.day} {value.strftime('%b')} {value.year}"
+    if settings.date_format == "day_full_month_year":
         return f"{value.day} {value.strftime('%B')} {value.year}"
     if settings.date_format == "iso":
         return value.isoformat()
