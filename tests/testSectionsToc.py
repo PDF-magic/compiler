@@ -21,7 +21,7 @@ class SectionAndTocTests(unittest.TestCase):
 
     def test_legal_numbering_reaches_fifth_level(self):
         counts = {2: 1, 3: 2, 4: 3, 5: 1, 6: 1}
-        for level, expected in ((2, "I."), (3, "B."), (4, "3."), (5, "a)"), (6, "i)")):
+        for level, expected in ((2, "I."), (3, "B."), (4, "3."), (5, "a."), (6, "(1)")):
             with self.subTest(level=level):
                 self.assertEqual(format_section_number("legal", counts, level), expected)
 
@@ -70,7 +70,7 @@ class SectionAndTocTests(unittest.TestCase):
                 settings=LetterSettings(include_toc=True, section_numbering="legal"),
             )
             labels = [label for _level, label in renderer._collect_section_entries()]
-            self.assertEqual(labels, ["I. One", "A. A", "B. B", "1. Three", "a) Lower", "i) Roman"])
+            self.assertEqual(labels, ["I. One", "A. A", "B. B", "1. Three", "a. Lower", "(1) Roman"])
             outlines = [flowable.outline[0] for flowable in renderer.build_story() if getattr(flowable, "outline", None)]
             self.assertEqual(outlines, labels)
             self.assertTrue(renderer._toc_block([2, 2, 2, 3, 3, 3]))

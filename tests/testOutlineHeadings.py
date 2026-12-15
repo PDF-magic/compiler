@@ -83,6 +83,48 @@ class OutlineHeadingTests(unittest.TestCase):
                     with pymupdf.open(output) as pdf:
                         self.assertEqual([(depth, title) for depth, title, _ in pdf.get_toc()], expected)
 
+    def test_comment_numbering_preserves_legacy_markers_and_adds_sixth_level(self):
+        from compiler.configuredRenderer import LetterSettings, format_section_number
+
+        labels = ["I.", "A.", "1.", "a)", "i)", "(1)"]
+        second = ["II.", "B.", "2.", "b)", "ii)", "(2)"]
+        for root_level in range(1, 7):
+            for level in range(root_level, 7):
+                for count, expected in ((1, labels), (2, second)):
+                    self.assertEqual(
+                        format_section_number("comment", {level: count}, level, root_level=root_level),
+                        expected[level - root_level],
+                    )
+
+        with TemporaryDirectory() as temp:
+            root = Path(temp)
+            source = root / "document.md"
+            source.write_text(
+                "\n\n".join(f"{'#' * level} Heading {level}" for level in range(1, 7))
+                + "\n\n###### Another subdivision\n\nSee *supra* § I.A.1.a.i(2).",
+                encoding="utf-8",
+            )
+            expected = [(level, f"{label} Heading {level}")
+                        for level, label in enumerate(labels, 1)]
+            expected.append((6, "(2) Another subdivision"))
+            for renderer_class in (ConfiguredPdfRenderer, FirstPagePdfRenderer):
+                with self.subTest(renderer=renderer_class.__name__):
+                    output = root / "output.pdf"
+                    renderer = renderer_class(
+                        source, output, settings=LetterSettings(include_toc=True, section_numbering="comment"),
+                    )
+                    self.assertEqual(renderer._collect_section_entries(), expected)
+                    if renderer_class is FirstPagePdfRenderer:
+                        targets = renderer._section_reference_targets()
+                        self.assertEqual(targets["I.A.1.a.i(2)"], 6)
+                        self.assertEqual(targets["i"], 4)
+                        self.assertEqual(targets["(2)"], 6)
+                        rendered, _ = renderer.markdown_inline("See *supra* § I.A.1.a.i(2).")
+                        self.assertIn('href="#section-6"', rendered)
+                    renderer.build()
+                    with pymupdf.open(output) as pdf:
+                        self.assertEqual([(depth, title) for depth, title, _ in pdf.get_toc()], expected)
+
     def test_later_shallower_heading_and_toc_marker(self):
         from compiler.configuredRenderer import LetterSettings
 

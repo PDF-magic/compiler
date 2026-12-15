@@ -165,7 +165,10 @@ class FirstPagePdfRenderer(TypographyPdfRenderer):
                 format_section_number(style, counts, item, root_level=root_level).rstrip(".")
                 for item in active_levels
             ]
-            parts = [part for part in parts if part]
+            # Comment headings use a trailing unmatched ")" at depths four
+            # and five. Keep balanced parentheses for the sixth subdivision.
+            parts = [part[:-1] if part.endswith(")") and not part.startswith("(") else part
+                     for part in parts if part]
             if parts:
                 full = ".".join(parts).replace(".(", "(")
                 entries.append((full, parts[-1], section_index))

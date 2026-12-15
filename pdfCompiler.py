@@ -259,7 +259,7 @@ def format_section_number(style: str, counts: dict[int, int], level: int, *, roo
 
     if style == "decimal":
         return f"{counts.get(level, 0)}."
-    if style != "legal":
+    if style not in ("legal", "comment"):
         raise ValueError(f"Unknown section-numbering style: {style}")
 
     legal_formatters = (
@@ -270,8 +270,14 @@ def format_section_number(style: str, counts: dict[int, int], level: int, *, roo
         lambda value: f"({value})",
         lambda value: f"({alpha(value).lower()})",
     )
+    comment_formatters = legal_formatters[:3] + (
+        lambda value: f"{alpha(value).lower()})",
+        lambda value: f"{roman(value).lower()})",
+        lambda value: f"({value})",
+    )
     depth = level - root_level
-    return legal_formatters[depth](counts[level])
+    formatters = comment_formatters if style == "comment" else legal_formatters
+    return formatters[depth](counts[level])
 
 
 def iter_section_headings(markdown: str):

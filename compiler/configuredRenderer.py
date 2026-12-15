@@ -61,6 +61,7 @@ PAGE_NUMBER_STYLES = {
 
 SECTION_NUMBERING_STYLES = {
     "legal": "Legal — I., A., 1., a., (1), (a)",
+    "comment": "Comment — I., A., 1., a), i), (1)",
     "decimal": "Numbers — 1., 2., 3.",
     "none": "No visible section numbers",
 }
