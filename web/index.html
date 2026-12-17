@@ -414,6 +414,10 @@
             <input id="source-file" type="file" name="source" accept=".md,.markdown,text/markdown,text/plain">
             <small>Single-file uploads still work. Use Insert selected images to edit their contents.</small>
           </label>
+          <div>
+            <button type="button" id="link-markdown-file" class="secondary" hidden>Open local Markdown for review</button>
+            <small id="linked-markdown-name" role="status"></small>
+          </div>
           <label>Document folder
             <input id="document-folder" type="file" name="document_files" webkitdirectory directory multiple>
             <small>Choose a folder with Markdown and referenced raster images, including subfolders. If there are multiple Markdown files, the README nearest the folder root is used. Companion PDFs are ignored.</small>
@@ -962,6 +966,15 @@
     </div>
     <div class="compile-actions">
       <label class="check" id="formatted-markdown-row"><input id="download-formatted-markdown" name="download_formatted_markdown" type="checkbox"> Download formatted Markdown (.md) after PDF (optional)</label>
+      <div id="local-markdown-review" hidden>
+        <button type="button" id="review-local-format" class="secondary">Review formatting changes</button>
+        <p id="local-format-status" role="status" aria-live="polite"></p>
+        <div id="local-format-proposal" hidden>
+          <pre id="local-format-diff" tabindex="0" aria-label="Proposed Markdown diff" style="white-space:pre-wrap;overflow:auto;max-height:24rem;"></pre>
+          <button type="button" id="apply-local-format">Apply changes to local file</button>
+          <button type="button" id="reject-local-format" class="secondary">Reject changes</button>
+        </div>
+      </div>
       <button id="render-button" type="submit" aria-describedby="compile-status" disabled>Compile PDF</button>
       <div id="compile-progress" class="compile-progress" hidden>
         <div class="compile-progress-heading">
@@ -974,7 +987,7 @@
       </div>
       <p id="compile-status" role="status" aria-live="polite">Add a document, adjust settings, then click Compile PDF.</p>
       <a id="open-completed-pdf" class="open-pdf-link" href="" target="_blank" windowfeatures="split,splitposition=right" rel="noopener noreferrer" hidden>Open completed PDF</a>
-      <small>After rendering finishes, the compiler updates the existing PDF preview or requests a split view beside this page, with a normal tab as the fallback. If your browser blocks opening, use the link shown here. Word exports download when ready; formatted Markdown downloads afterward if selected. The original source remains unchanged.</small>
+      <small>After rendering finishes, the compiler updates the existing PDF preview or requests a split view beside this page, with a normal tab as the fallback. If your browser blocks opening, use the link shown here. Word exports download when ready; formatted Markdown downloads afterward if selected. The original source remains unchanged unless you explicitly approve a local formatting diff.</small>
     </div>
   </form>
 </main>
@@ -984,6 +997,7 @@
 </aside>
 <a class="bug-report" href="https://github.com/JFWooten4/PDF-compiler/issues" target="_blank" rel="noopener noreferrer" aria-label="Report a bug on GitHub">🐛 Report a bug</a>
 <script src="/static/markdownDownload.js"></script>
+<script src="/static/localMarkdownReview.js"></script>
 <script src="/static/imageAttachments.js"></script>
 <script src="/static/documentFolder.js"></script>
 <script>
@@ -1092,6 +1106,128 @@
   const attachedImageList = document.getElementById('attached-images');
   const imageAttachments = window.PdfImageAttachments.createImageAttachments();
 
+  const localReview = window.PdfLocalMarkdownReview;
+  const linkMarkdown = document.getElementById('link-markdown-file');
+  const linkedName = document.getElementById('linked-markdown-name');
+  const reviewArea = document.getElementById('local-markdown-review');
+  const proposalArea = document.getElementById('local-format-proposal');
+  const reviewStatus = document.getElementById('local-format-status');
+  const reviewDiff = document.getElementById('local-format-diff');
+  const reviewButton = document.getElementById('review-local-format');
+  const applyButton = document.getElementById('apply-local-format');
+  const rejectButton = document.getElementById('reject-local-format');
+  let linkedSource = null;
+  let pendingReview = null;
+
+  function resetLocalReview() {
+    pendingReview = null;
+    proposalArea.hidden = true;
+    reviewDiff.textContent = '';
+    reviewStatus.textContent = '';
+  }
+
+  function clearLinkedSource() {
+    linkedSource = null;
+    linkedName.textContent = '';
+    reviewArea.hidden = true;
+    resetLocalReview();
+  }
+
+  linkMarkdown.hidden = !localReview.supported(window);
+  linkMarkdown.addEventListener('click', async () => {
+    try {
+      const [handle] = await window.showOpenFilePicker({
+        types: [{ description: 'Markdown', accept: { 'text/markdown': ['.md', '.markdown'] } }],
+        excludeAcceptAllOption: true,
+      });
+      const file = await handle.getFile();
+      if (!/\.(md|markdown)$/i.test(file.name)) throw new Error('Select a Markdown file.');
+      clearLinkedSource();
+      linkedSource = { handle, file };
+      linkedName.textContent = `Linked: ${file.name}. The source is read-only until you approve a formatting diff.`;
+      documentFolder.value = '';
+      sourceFile.value = '';
+      markdownEditor.value = '';
+      editMarkdown.value = '0';
+      reviewArea.hidden = isWord();
+      invalidateCompilation();
+    } catch (error) {
+      if (error.name !== 'AbortError') {
+        linkedName.textContent = `${error.message} You can use the regular upload and formatted download instead.`;
+      }
+    }
+  });
+
+  reviewButton.addEventListener('click', async () => {
+    const source = linkedSource;
+    if (!source || isWord()) return;
+    resetLocalReview();
+    reviewButton.disabled = true;
+    reviewStatus.textContent = 'Preparing a formatting diff…';
+    try {
+      const review = await localReview.createReview(source.handle, source.file, async file => {
+        const data = new FormData();
+        data.append('source', file, file.name);
+        const response = await fetch('/format', { method: 'POST', body: data });
+        if (!response.ok) {
+          const error = await response.json().catch(() => ({}));
+          throw new Error(error.error || 'Unable to format the Markdown source.');
+        }
+        if (!response.headers.get('content-type')?.includes('text/markdown')) {
+          throw new Error('The formatter did not return Markdown.');
+        }
+        return response.text();
+      });
+      if (linkedSource !== source || isWord()) return;
+      if (!review.diff) {
+        reviewStatus.textContent = 'No formatting changes needed.';
+        return;
+      }
+      pendingReview = review;
+      reviewDiff.textContent = review.diff;
+      proposalArea.hidden = false;
+      reviewStatus.textContent = 'Review the diff before applying or rejecting the changes.';
+      reviewDiff.focus();
+    } catch (error) {
+      if (linkedSource === source) reviewStatus.textContent = error.message;
+    } finally {
+      reviewButton.disabled = false;
+    }
+  });
+
+  rejectButton.addEventListener('click', () => {
+    resetLocalReview();
+    reviewStatus.textContent = 'Changes rejected. The local file was not modified.';
+    reviewButton.focus();
+  });
+
+  applyButton.addEventListener('click', async () => {
+    const source = linkedSource;
+    const review = pendingReview;
+    if (!source || !review || isWord()) return;
+    applyButton.disabled = true;
+    rejectButton.disabled = true;
+    reviewButton.disabled = true;
+    try {
+      await localReview.applyReview(source.handle, review, () => linkedSource === source && pendingReview === review && !isWord());
+      const file = await source.handle.getFile();
+      if (linkedSource !== source) return;
+      linkedSource = { handle: source.handle, file };
+      resetLocalReview();
+      reviewStatus.textContent = 'Approved formatting saved. No changes were staged or committed.';
+      invalidateCompilation();
+    } catch (error) {
+      if (linkedSource === source) {
+        resetLocalReview();
+        reviewStatus.textContent = error.message;
+      }
+    } finally {
+      applyButton.disabled = false;
+      rejectButton.disabled = false;
+      reviewButton.disabled = false;
+    }
+  });
+
   function refreshImageAttachments() {
     attachedImageList.replaceChildren();
     for (const { name } of imageAttachments.all()) {
@@ -1138,18 +1274,23 @@
   // Folder and single Markdown uploads are mutually exclusive.
   sourceFile.addEventListener('change', () => {
     if (sourceFile.files.length) {
+      clearLinkedSource();
       documentFolder.value = '';
       editMarkdown.value = '0';
     }
   });
   documentFolder.addEventListener('change', () => {
     if (documentFolder.files.length) {
+      clearLinkedSource();
       sourceFile.value = '';
       editMarkdown.value = '0';
       imageStatus.textContent = documentFolder.files.length + ' folder files selected.';
     }
   });
-  markdownEditor.addEventListener('input', () => { editMarkdown.value = '1'; });
+  markdownEditor.addEventListener('input', () => {
+    clearLinkedSource();
+    editMarkdown.value = '1';
+  });
 
   document.getElementById('insert-images').addEventListener('click', async () => {
     const images = imageAttachments.selected();
@@ -1166,6 +1307,8 @@
     if (sourceFile.files.length) {
       markdownEditor.value = await sourceFile.files[0].text();
       sourceFile.value = '';
+    } else if (linkedSource) {
+      markdownEditor.value = await linkedSource.file.text();
     } else if (documentFolder.files.length && editMarkdown.value !== '1') {
       try {
         const source = window.PdfDocumentFolder.selectFolderMarkdown(documentFolder.files);
@@ -1189,6 +1332,7 @@
 
   function documentFormData() {
     const data = new FormData(form);
+    if (linkedSource) data.set('source', linkedSource.file, linkedSource.file.name);
     // Directory inputs ordinarily lose hierarchy in multipart filenames.
     // Preserve the browser-provided relative path explicitly.
     data.delete('document_files');
@@ -1200,7 +1344,7 @@
   }
 
   function hasDocument() {
-    return Boolean(sourceFile.files.length || markdownEditor.value.trim()
+    return Boolean(linkedSource || sourceFile.files.length || markdownEditor.value.trim()
       || Array.from(documentFolder.files).some(file => /\.(md|markdown)$/i.test(file.name)));
   }
 
@@ -1312,6 +1456,8 @@
     form.elements.output_name.value = outputName();
     renderButton.textContent = isWord() ? 'Export Word' : 'Compile PDF';
     formattedMarkdownRow.hidden = isWord();
+    reviewArea.hidden = isWord() || !linkedSource;
+    if (isWord()) resetLocalReview();
   });
   formattedMarkdownRow.hidden = isWord();
   form.addEventListener('input', event => {

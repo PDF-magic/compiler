@@ -397,6 +397,18 @@ python pdfCompiler.py comment.md --render-style professional --output comment.pd
 
 The professional CLI style includes `Page 1 of N` footers. In Python, pass `TypographySettings.for_style("professional", body_font_size=12.5)` to `FirstPagePdfRenderer` to select the preset with optional overrides.
 
+## Review Markdown formatting without replacing it automatically
+
+On a supported browser, open **Document → Open local Markdown for review** and pick the original UTF-8 Markdown file. The selected snapshot is used to compile. **Review formatting changes** requests an independent diff; **Apply changes to local file** requires approval and browser write permission. If the file changes, relink it and review again. **Reject changes** leaves it untouched. Use **Download formatted Markdown** if local file access is unavailable, or to review an uploaded folder or pasted text. The browser never accesses Git.
+
+For a local Git workflow, run:
+
+```sh
+python -m compiler.formatLocalMarkdown path/to/notes.md
+```
+
+The command prints a diff and asks before writing. For an initially clean, tracked source with no existing staged changes, it separately offers to stage that file and then to commit it. The default title is `PDF Magic autoformatter`, editable at the prompt. Declining the commit leaves approved changes staged; nothing is ever pushed.
+
 ## Export and import configurations
 
 Use **Export config** at the top of the configurator to download `pdf-compiler-config.json`. Use **Import config** to restore that file, including the selected render style, custom typography, section and footnote settings, metadata, letterhead text and preset, headers, footer options, colors, and licensing settings. Custom values are restored after the typography preset is applied. Configurations also preserve first-page field positions, widths, alignments, visibility, custom labeled fields, and whether the layout editor is enabled.
