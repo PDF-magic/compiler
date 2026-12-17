@@ -1631,7 +1631,24 @@ class PdfRenderer:
     def footnote_gap(self) -> float:
         return self.styles["FootX"].spaceAfter
 
+    @staticmethod
+    def first_citation_refs_by_page(page_refs: dict[int, list[int]]) -> dict[int, list[int]]:
+        """Assign each document footnote number to its first cited page.
+
+        Superscripts retain their original references; only the definitions to
+        be laid out are filtered. Full and short-note modes use distinct numbers.
+        """
+        first_refs: dict[int, list[int]] = {}
+        seen: set[int] = set()
+        for page in sorted(page_refs):
+            for number in page_refs[page]:
+                if number not in seen:
+                    first_refs.setdefault(page, []).append(number)
+                    seen.add(number)
+        return first_refs
+
     def continuation_pages_needed(self, page_refs: dict[int, list[int]], base_pages: int) -> int:
+        page_refs = self.first_citation_refs_by_page(page_refs)
         carry: list[Paragraph] = []
         extra = 0
         page = 1
@@ -1689,6 +1706,7 @@ class PdfRenderer:
             canvas.bookmarkPage(self.note_destination(number))
 
     def page_drawer(self, page_refs: dict[int, list[int]]):
+        page_refs = self.first_citation_refs_by_page(page_refs)
         carry: list[Paragraph] = []
         anchored_notes: set[int] = set()
 

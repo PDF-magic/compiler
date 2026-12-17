@@ -889,6 +889,7 @@ class ConfiguredPdfRenderer(PdfRenderer):
         return 0.30 * inch + self.foot_top
 
     def page_drawer(self, page_refs: dict[int, list[int]]):
+        page_refs = self.first_citation_refs_by_page(page_refs)
         carry: list[Paragraph] = []
         anchored_notes: set[int] = set()
 

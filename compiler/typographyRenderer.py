@@ -348,6 +348,7 @@ class TypographyPdfRenderer(ConfiguredPdfRenderer):
 
     def _page_footnote_reservations(self, page_refs, page_count):
         """Measure each page's notes, including any carried from the preceding page."""
+        page_refs = self.first_citation_refs_by_page(page_refs)
         required = {}
         carry = []
         page = 1
